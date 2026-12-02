@@ -1,0 +1,1104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finding File Checker</title>
+<style>
+  :root {
+    --bg: #f6f7f8; --fg: #1d2125; --muted: #5d666e;
+    --panel: #fff; --line: #d6dadf; --ok: #1d6b3f; --bad: #a32020; --accent: #27554a;
+  }
+  :root:not([data-theme="light"]) {
+    @media (prefers-color-scheme: dark) {
+      --bg: #14171a; --fg: #e8eaed; --muted: #9aa3ab;
+      --panel: #1d2125; --line: #333a41; --ok: #6ee7a0; --bad: #ff8f8f; --accent: #8fd6c4;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #14171a; --fg: #e8eaed; --muted: #9aa3ab;
+    --panel: #1d2125; --line: #333a41; --ok: #6ee7a0; --bad: #ff8f8f; --accent: #8fd6c4;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 24px 16px 64px;
+  }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lede { color: var(--muted); margin: 0 0 20px; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 8px; padding: 14px; margin-bottom: 16px;
+  }
+  textarea {
+    width: 100%; min-height: 240px; resize: vertical;
+    font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: var(--bg); color: var(--fg);
+    border: 1px solid var(--line); border-radius: 6px; padding: 10px;
+  }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  button, label.filebtn {
+    font: 14px sans-serif; padding: 7px 12px; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 6px;
+    background: var(--accent); color: #fff; border-color: transparent;
+  }
+  button.secondary, label.filebtn { background: transparent; color: var(--fg); border-color: var(--line); }
+  input[type=file] { display: none; }
+  dl { display: grid; grid-template-columns: 110px 1fr; gap: 4px 12px; margin: 0; }
+  dt { color: var(--muted); font: 13px ui-monospace, Menlo, monospace; }
+  dd { margin: 0; word-break: break-word; }
+  .verdict { font-weight: 600; margin-bottom: 10px; }
+  .verdict.ok { color: var(--ok); }
+  .verdict.bad { color: var(--bad); }
+  pre {
+    white-space: pre-wrap; word-break: break-word; margin: 8px 0 0;
+    font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+    background: var(--bg); border: 1px solid var(--line);
+    border-radius: 6px; padding: 10px; color: var(--fg);
+  }
+  .rendered { border: 1px dashed var(--line); border-radius: 6px; padding: 4px 12px; margin-top: 8px; }
+  .rendered p { margin: 8px 0; }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .04em;
+       color: var(--muted); margin: 18px 0 8px; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  @media (max-width: 560px) { dl { grid-template-columns: 1fr; } dt { margin-top: 6px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Finding file checker</h1>
+  <p class="lede">
+    Checks a finding file before you import it. Runs entirely in this page —
+    nothing is uploaded and the GRC-Tool is not contacted.
+  </p>
+
+  <div class="panel">
+    <textarea id="input" spellcheck="false" placeholder="Paste a findings CSV or a text finding here, or load a file below."></textarea>
+    <div class="row">
+      <button id="check">Check</button>
+      <label class="filebtn">Load file<input type="file" id="file" accept=".csv,.tsv,.txt,.md,text/csv,text/plain"></label>
+      <button class="secondary" id="sample">Load sample</button>
+      <button class="secondary" id="theme">Toggle theme</button>
+      <label style="font:13px sans-serif;color:var(--muted)">Title prefix
+        <input id="prefix" placeholder="(RT-ProjectName)" style="font:13px ui-monospace,Menlo,monospace;
+        padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)">
+      </label>
+    </div>
+    <p class="hint">Tip: drop a .txt file anywhere on this page.</p>
+  </div>
+
+  <div class="panel" id="result" hidden></div>
+</main>
+
+<script>
+/*
+ * A small RFC 4180 reader, written for files that come out of Excel.
+ *
+ * It handles what spreadsheets actually produce: a UTF-8 byte order mark, a
+ * semicolon or tab delimiter as well as a comma, quoted fields containing the
+ * delimiter or line breaks, doubled quotes, and CRLF endings.
+ */
+
+'use strict';
+
+function CsvError(message) {
+  var e = new Error(message);
+  e.name = 'CsvError';
+  return e;
+}
+
+/*
+ * Picks the delimiter by counting candidates outside quoted regions in the
+ * first line. Excel writes ";" wherever the decimal separator is a comma, so
+ * guessing "," unconditionally would read a whole row as one field.
+ */
+function detectDelimiter(text) {
+  var candidates = [',', ';', '\t'];
+  var counts = { ',': 0, ';': 0, '\t': 0 };
+  var inQuotes = false;
+
+  for (var i = 0; i < text.length; i++) {
+    var ch = text.charAt(i);
+    if (ch === '"') {
+      if (inQuotes && text.charAt(i + 1) === '"') i++;
+      else inQuotes = !inQuotes;
+      continue;
+    }
+    if (!inQuotes) {
+      if (ch === '\n') break;
+      if (counts[ch] !== undefined) counts[ch]++;
+    }
+  }
+
+  var best = ',';
+  var bestCount = 0;
+  candidates.forEach(function (c) {
+    if (counts[c] > bestCount) {
+      best = c;
+      bestCount = counts[c];
+    }
+  });
+  return best;
+}
+
+function parseCsv(text, options) {
+  var opts = options || {};
+  if (typeof text !== 'string') throw CsvError('Expected text to parse.');
+
+  // Excel prefixes UTF-8 files with a byte order mark; left in place it would
+  // become part of the first column's name.
+  if (text.charAt(0) === '﻿') text = text.slice(1);
+  if (text.trim() === '') throw CsvError('The file is empty.');
+
+  var delimiter = opts.delimiter || detectDelimiter(text);
+  var rows = [];
+  var row = [];
+  var field = '';
+  var inQuotes = false;
+  var i = 0;
+  var line = 1;
+  var fieldStartedAtLine = 1;
+
+  function endField() {
+    row.push(field);
+    field = '';
+    fieldStartedAtLine = line;
+  }
+
+  function endRow() {
+    endField();
+    rows.push(row);
+    row = [];
+  }
+
+  while (i < text.length) {
+    var ch = text.charAt(i);
+
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text.charAt(i + 1) === '"') {
+          field += '"';
+          i += 2;
+          continue;
+        }
+        inQuotes = false;
+        i++;
+        continue;
+      }
+      if (ch === '\r') {
+        // normalise CRLF inside a quoted cell
+        if (text.charAt(i + 1) === '\n') i++;
+        field += '\n';
+        line++;
+        i++;
+        continue;
+      }
+      if (ch === '\n') line++;
+      field += ch;
+      i++;
+      continue;
+    }
+
+    if (ch === '"') {
+      if (field.trim() !== '') {
+        throw CsvError('Line ' + line + ': a quote may only open a field, not appear inside one.');
+      }
+      field = '';
+      inQuotes = true;
+      i++;
+      continue;
+    }
+
+    if (ch === delimiter) {
+      endField();
+      i++;
+      continue;
+    }
+
+    if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && text.charAt(i + 1) === '\n') i++;
+      line++;
+      endRow();
+      i++;
+      continue;
+    }
+
+    field += ch;
+    i++;
+  }
+
+  if (inQuotes) {
+    throw CsvError('A quoted field opened on line ' + fieldStartedAtLine + ' is never closed.');
+  }
+  if (field !== '' || row.length) endRow();
+
+  // Drop rows that are entirely empty — trailing newlines and spacer rows.
+  rows = rows.filter(function (r) {
+    return r.some(function (c) { return c.trim() !== ''; });
+  });
+
+  if (!rows.length) throw CsvError('The file has no rows.');
+
+  return { rows: rows, delimiter: delimiter };
+}
+
+/* Rows keyed by column name, with the header row consumed. */
+function parseCsvTable(text, options) {
+  var parsed = parseCsv(text, options);
+  var header = parsed.rows[0].map(function (h) { return h.trim(); });
+
+  var seen = {};
+  header.forEach(function (name, index) {
+    if (name === '') {
+      throw CsvError('Column ' + (index + 1) + ' has no name in the header row.');
+    }
+    var key = name.toLowerCase();
+    if (seen[key]) {
+      throw CsvError('Two columns are both named "' + name + '".');
+    }
+    seen[key] = true;
+  });
+
+  var records = [];
+  for (var r = 1; r < parsed.rows.length; r++) {
+    var cells = parsed.rows[r];
+    if (cells.length !== header.length) {
+      throw CsvError(
+        'Row ' + r + ' has ' + cells.length + ' field(s) but the header has ' + header.length +
+          '. A stray delimiter or an unclosed quote is the usual cause.'
+      );
+    }
+    var record = {};
+    header.forEach(function (name, index) {
+      record[name] = cells[index];
+    });
+    records.push({ record: record, rowNumber: r });
+  }
+
+  if (!records.length) throw CsvError('The file has a header row but no findings.');
+
+  return { header: header, records: records, delimiter: parsed.delimiter };
+}
+
+/*
+ * Writes a CSV the same reader can read back: the delimiter, a quote or a line
+ * break inside a value quotes the whole field and doubles the quotes, and the
+ * lines end CRLF, which is what RFC 4180 asks for and what Excel expects.
+ */
+function toCsv(records, columns, delimiter) {
+  var d = delimiter || ',';
+
+  function cell(value) {
+    var s = value == null ? '' : String(value);
+    if (s.indexOf(d) !== -1 || s.indexOf('"') !== -1 || /[\r\n]/.test(s)) {
+      return '"' + s.replace(/"/g, '""') + '"';
+    }
+    return s;
+  }
+
+  var lines = [columns.map(cell).join(d)];
+  records.forEach(function (r) {
+    lines.push(columns.map(function (c) { return cell(r[c]); }).join(d));
+  });
+  return lines.join('\r\n') + '\r\n';
+}
+
+var api = {
+  parseCsv: parseCsv,
+  parseCsvTable: parseCsvTable,
+  detectDelimiter: detectDelimiter,
+  toCsv: toCsv,
+};
+
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+if (typeof window !== 'undefined') window.GrcCsv = api;
+
+/*
+ * Parses a plain-text finding file into the field values the GRC-Tool expects.
+ *
+ * The format is a short header of "key: value" lines, then one or more
+ * "# Section" blocks that become the Beschreibung (description) HTML.
+ *
+ * Everything here is pure: no network, no DOM. See README.md for the format.
+ */
+
+'use strict';
+
+var SEVERITIES = ['SEV_VERY_LOW', 'SEV_LOW', 'SEV_MEDIUM', 'SEV_HIGH', 'SEV_CRITICAL'];
+
+var HANDLINGS = [
+  'IHA_NOT_YET_DETERMINED',
+  'IHA_AVOID',
+  'IHA_REDUCE',
+  'IHA_ACCEPT',
+  'IHA_TRANSFER',
+];
+
+/*
+ * The form's "Identifikationsquelle" dropdown — what identified the finding.
+ * Read off the real page, and kept as a guard so a typo fails here instead of
+ * silently filing a draft with the wrong source.
+ */
+var CATEGORIES = [
+  'RSO_ARCHITECTURE',
+  'RSO_INTERNAL_AUDIT',
+  'RSO_ISMS_COMPLIANCE',
+  'RSO_ISO_AUDIT_EXTERN',
+  'RSO_IT_AUDIT',
+  'RSO_OTHER',
+  'RSO_OT_AUDIT',
+  'RSO_OT_VUMA',
+  'RSO_RISK_TALK',
+  'RSO_SECURITY_EVENT',
+  'RSO_SELF_IDENTIFIED',
+  'RSO_SELF_IDENTIFIED_PROCESS',
+  'RSO_SELF_IDENTIFIED_RBRI',
+  'RSO_TPRM',
+  'RSO_VUMA',
+];
+
+/*
+ * Identifikationsquelle, as the dropdown labels each value. Shown in the dry
+ * run so what will be filed is readable rather than an enum name.
+ */
+var CATEGORY_LABELS = {
+  RSO_ARCHITECTURE: 'Architecture & Security Board',
+  RSO_INTERNAL_AUDIT: 'Internal Audit',
+  RSO_ISMS_COMPLIANCE: 'ISMS Compliance',
+  RSO_ISO_AUDIT_EXTERN: 'Externes ISO27001 Audit',
+  RSO_IT_AUDIT: 'IT-Audit',
+  RSO_OTHER: 'Andere',
+  RSO_OT_AUDIT: 'OT-Audit',
+  RSO_OT_VUMA: 'OT/CT Vulnerability Management',
+  RSO_RISK_TALK: 'Risk Talk',
+  RSO_SECURITY_EVENT: 'Sicherheitsereignis',
+  RSO_SELF_IDENTIFIED: 'Self-Identified',
+  RSO_SELF_IDENTIFIED_PROCESS: 'Self-Identified Prozess-Analyse',
+  RSO_SELF_IDENTIFIED_RBRI: 'Self-Identified RbRI',
+  RSO_TPRM: 'Third Party Risk Management',
+  RSO_VUMA: 'IT Vulnerability Management',
+};
+
+/*
+ * Everything this tool files comes out of an IT audit, so the
+ * Identifikationsquelle is always "IT-Audit" unless a finding says otherwise.
+ * It used to be left at whatever the form prefilled, which is blank.
+ */
+var DEFAULT_CATEGORY = 'RSO_IT_AUDIT';
+
+var KNOWN_KEYS = ['title', 'severity', 'handling', 'due', 'owner', 'ou', 'category', 'assets', 'assetsearch'];
+
+/*
+ * Keys that may never be inherited from a bundle's defaults block. Who owns a
+ * finding, which unit it sits in and which systems it affects are specific to
+ * one finding; inheriting them silently is how a batch ends up filed against
+ * the wrong person or the wrong hosts.
+ */
+var PER_FINDING_KEYS = ['title', 'owner', 'ou', 'assets', 'assetsearch'];
+
+function ParseError(message) {
+  var e = new Error(message);
+  e.name = 'ParseError';
+  return e;
+}
+
+/*
+ * The GRC description is HTML, so a cell may carry markup. Everything is
+ * escaped first and only a known set of tags is restored, which keeps the
+ * result safe whatever the cell held and drops any attributes along the way.
+ */
+var ALLOWED_TAGS = ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 'ul', 'ol', 'li'];
+
+function sanitizeHtml(raw) {
+  var text = String(raw);
+  var out = '';
+  var i = 0;
+  var tag = /^<(\/?)([a-zA-Z][a-zA-Z0-9]*)(?:\s[^>]*)?>/;
+  var entity = /^&(#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/;
+
+  while (i < text.length) {
+    var ch = text.charAt(i);
+
+    if (ch === '<') {
+      var m = tag.exec(text.slice(i));
+      if (m && ALLOWED_TAGS.indexOf(m[2].toLowerCase()) !== -1) {
+        out += '<' + m[1] + m[2].toLowerCase() + '>';
+        i += m[0].length;
+        continue;
+      }
+      out += '&lt;';
+      i++;
+      continue;
+    }
+
+    if (ch === '>') {
+      out += '&gt;';
+      i++;
+      continue;
+    }
+
+    if (ch === '&') {
+      // An escape that is already well formed is left alone; re-escaping it is
+      // what turned a <secret> placeholder into a visible &lt;secret&gt;.
+      var e = entity.exec(text.slice(i));
+      if (e) {
+        out += e[0];
+        i += e[0].length;
+        continue;
+      }
+      out += '&amp;';
+      i++;
+      continue;
+    }
+
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+function looksLikeHtml(raw) {
+  return /<\s*(p|ul|ol|li|br|strong|em|u)\b[^>]*>/i.test(raw);
+}
+
+/*
+ * Several asset searches can sit in one cell, separated by ";":
+ *
+ *   asset search: example; mandates ; example-org
+ *   -> ["example", "mandates", "example-org"]
+ *
+ * One finding often spans hosts that no single search string reaches, and
+ * each search is run on its own in the picker. Blank terms are dropped, so a
+ * trailing ";" is harmless.
+ *
+ * In a semicolon-delimited CSV the cell has to be quoted, or the spreadsheet
+ * splits it into columns before this ever sees it.
+ */
+function splitSearches(raw) {
+  if (raw == null) return [];
+  return String(raw)
+    .split(';')
+    .map(function (part) { return part.replace(/\s+/g, ' ').trim(); })
+    .filter(function (part) { return part !== ''; });
+}
+
+/*
+ * Prepends a project prefix to a title, as in "(RT-EXAMPLE) Log Files Readable".
+ *
+ * Idempotent: a title that already carries the prefix is returned untouched,
+ * because a CSV converted with one in place is imported with the same one set.
+ * "Already carries it" means the prefix sits at the front followed by a space
+ * or nothing at all, so a prefix of "(RT-A)" does not match a title beginning
+ * "(RT-ABC)".
+ *
+ * An empty prefix returns the title byte for byte, not even trimmed.
+ */
+function applyTitlePrefix(title, prefix) {
+  var p = String(prefix == null ? '' : prefix).replace(/\s+/g, ' ').trim();
+  if (p === '') return title;
+
+  var t = String(title == null ? '' : title).trim();
+  if (t === '') return title;
+
+  var normalised = t.replace(/\s+/g, ' ').toLowerCase();
+  var needle = p.toLowerCase();
+  if (normalised.indexOf(needle) === 0) {
+    var next = normalised.charAt(needle.length);
+    if (next === '' || next === ' ') return t;
+  }
+  return p + ' ' + t;
+}
+
+function escapeHtml(text) {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/* Accepts either the bare name ("LOW") or the full code ("SEV_LOW"). */
+function normalizeEnum(raw, prefix, allowed, label) {
+  var value = raw.trim().toUpperCase().replace(/[\s-]+/g, '_');
+  if (value.indexOf(prefix) !== 0) value = prefix + value;
+  if (allowed.indexOf(value) === -1) {
+    throw ParseError(
+      label + ' "' + raw.trim() + '" is not valid. Allowed: ' +
+        allowed.map(function (a) { return a.slice(prefix.length); }).join(', ')
+    );
+  }
+  return value;
+}
+
+/*
+ * Rebuilds the description markup in the same shape the tool already stores:
+ * the System section runs inline after a bold label, every other section gets
+ * a bold label on its own paragraph followed by its body paragraphs.
+ */
+function sectionsToHtml(sections) {
+  var out = [];
+  sections.forEach(function (section) {
+    var label = escapeHtml(section.name);
+
+    if (section.html) {
+      // A single paragraph still reads better beside its label, which is how
+      // the System line has always looked.
+      var single = /^<p>([\s\S]*)<\/p>$/i.exec(section.html);
+      if (/^system$/i.test(section.name) && single && single[1].indexOf('<p') === -1) {
+        out.push('<p><strong>' + label + '</strong>: ' + single[1] + '</p>');
+      } else {
+        out.push('<p><strong>' + label + ': </strong></p>');
+        out.push(section.html);
+      }
+      return;
+    }
+
+    var paragraphs = section.paragraphs.map(escapeHtml);
+    if (/^system$/i.test(section.name)) {
+      out.push('<p><strong>' + label + '</strong>: ' + paragraphs.join(' ') + '</p>');
+      return;
+    }
+    out.push('<p><strong>' + label + ': </strong></p>');
+    paragraphs.forEach(function (p, i) {
+      if (i > 0) out.push('<p><br></p>');
+      out.push('<p>' + p + '</p>');
+    });
+  });
+  return out.join('');
+}
+
+function parseFinding(text, options) {
+  if (typeof text !== 'string' || text.trim() === '') {
+    throw ParseError('The finding file is empty.');
+  }
+
+  var lines = text.replace(/\r\n?/g, '\n').split('\n');
+  var header = {};
+  var sections = [];
+  var current = null;
+  var inHeader = true;
+
+  lines.forEach(function (line, index) {
+    var lineNo = index + 1;
+
+    var sectionMatch = /^#\s*(.+?)\s*$/.exec(line);
+    if (sectionMatch) {
+      inHeader = false;
+      current = { name: sectionMatch[1], lines: [] };
+      sections.push(current);
+      return;
+    }
+
+    if (inHeader) {
+      if (line.trim() === '' || /^\s*(#|\/\/)/.test(line)) return;
+      var kv = /^([A-Za-z_]+)\s*:\s*(.*)$/.exec(line);
+      if (!kv) {
+        throw ParseError(
+          'Line ' + lineNo + ' is neither a "key: value" header nor a "# Section" heading: ' + line.trim()
+        );
+      }
+      var key = kv[1].toLowerCase();
+      if (KNOWN_KEYS.indexOf(key) === -1) {
+        throw ParseError(
+          'Line ' + lineNo + ': unknown key "' + kv[1] + '". Known keys: ' + KNOWN_KEYS.join(', ')
+        );
+      }
+      if (Object.prototype.hasOwnProperty.call(header, key)) {
+        throw ParseError('Line ' + lineNo + ': key "' + key + '" appears twice.');
+      }
+      header[key] = kv[2].trim();
+      return;
+    }
+
+    current.lines.push(line);
+  });
+
+  return buildFinding(header, sections, {
+    style: 'text',
+    titlePrefix: (options || {}).titlePrefix,
+  });
+}
+
+/*
+ * Validates and normalises one finding, whatever syntax it arrived in.
+ *
+ * `header` holds raw string values keyed by the names in KNOWN_KEYS, and
+ * `sections` is an ordered list of { name, lines } that becomes the
+ * description. Both the "# Section" text format and a CSV row land here, so
+ * the rules below are the only copy of them.
+ */
+function buildFinding(header, sections, context) {
+  var ctx = context || {};
+  var where = ctx.where ? ctx.where + ': ' : '';
+  var missing = ctx.style === 'csv'
+    ? function (key) { return 'Missing required column "' + key + '".'; }
+    : function (key) { return 'Missing required header "' + key + ':".'; };
+
+  if (!header.title) throw ParseError(where + missing('title'));
+  var rawTitle = header.title;
+  var prefixedTitle = applyTitlePrefix(rawTitle, ctx.titlePrefix);
+  if (!header.severity) throw ParseError(where + missing('severity'));
+  if (sections.length === 0) {
+    throw ParseError(
+      where + (ctx.style === 'csv'
+        ? 'No description columns had any text, so the description would be empty.'
+        : 'The file has no "# Section" blocks, so the description would be empty.')
+    );
+  }
+
+  // Blank lines separate paragraphs; wrapped lines inside a paragraph reflow.
+  sections.forEach(function (section) {
+    if (section.html) return;
+    var paragraphs = [];
+    var buffer = [];
+    section.lines.forEach(function (line) {
+      if (line.trim() === '') {
+        if (buffer.length) paragraphs.push(buffer.join(' ').trim());
+        buffer = [];
+        return;
+      }
+      buffer.push(line.trim());
+    });
+    if (buffer.length) paragraphs.push(buffer.join(' ').trim());
+    section.paragraphs = paragraphs.filter(function (p) { return p !== ''; });
+  });
+
+  var empty = sections.filter(function (s) { return !s.html && s.paragraphs.length === 0; });
+  if (empty.length) {
+    throw ParseError(
+      where + 'Section(s) with no text: ' +
+        empty.map(function (s) { return '"' + s.name + '"'; }).join(', ')
+    );
+  }
+
+  if (header.due && !/^\d{2}\.\d{2}\.\d{4}$/.test(header.due)) {
+    throw ParseError(where + 'due "' + header.due + '" must be formatted dd.MM.yyyy, e.g. 31.10.2027.');
+  }
+
+  var assetSearches = splitSearches(header.assetsearch);
+
+  var assets = [];
+  if (header.assets) {
+    assets = header.assets.split(/[\s,;]+/).filter(Boolean);
+    var bad = assets.filter(function (a) { return !/^\d+$/.test(a); });
+    if (bad.length) {
+      throw ParseError(
+        where + 'assets must be numeric row keys (e.g. 10001), got: ' + bad.join(', ') +
+          '. Note this is the internal row key, not the bracketed reference number.'
+      );
+    }
+  }
+
+  return {
+    title: prefixedTitle,
+    rawTitle: rawTitle,
+    severity: normalizeEnum(header.severity, 'SEV_', SEVERITIES, where + 'severity'),
+    handling: header.handling
+      ? normalizeEnum(header.handling, 'IHA_', HANDLINGS, where + 'handling')
+      : 'IHA_NOT_YET_DETERMINED',
+    due: header.due || null,
+    owner: header.owner || null,
+    ou: header.ou || null,
+    category: header.category
+      ? normalizeEnum(header.category, 'RSO_', CATEGORIES, where + 'category')
+      : DEFAULT_CATEGORY,
+    assets: assets,
+    assetSearch: header.assetsearch || null,
+    assetSearches: assetSearches,
+    sections: sections.map(function (s) {
+      return { name: s.name, paragraphs: s.paragraphs, html: s.html || null };
+    }),
+    descriptionHtml: sectionsToHtml(sections),
+  };
+}
+
+/* ------------------------------------------------------------------ bundles */
+
+/*
+ * A bundle holds several findings in one file, separated by a line of three or
+ * more dashes. A leading block that declares no title and opens no section is
+ * taken as defaults for every finding after it, which is how one owner and one
+ * set of assets get shared across a batch.
+ *
+ * A file with no separator and a title parses exactly as it always did, so
+ * single-finding files keep working untouched.
+ */
+
+function splitBlocks(text) {
+  return text.replace(/\r\n?/g, '\n').split(/\n[ \t]*-{3,}[ \t]*(?=\n|$)/);
+}
+
+/*
+ * A finding must open at least one section, so a leading block without one is
+ * the defaults block. Testing for the section rather than for the absence of a
+ * title means a stray "title:" in the defaults lands on its own clear error
+ * instead of being reported as a finding missing its severity.
+ */
+function hasSection(block) {
+  return /^[ \t]*#[ \t]*\S/m.test(block);
+}
+
+/* Reads a header-only block, validating keys but leaving values raw. */
+function parseDefaults(block) {
+  var out = {};
+  block.split('\n').forEach(function (line, index) {
+    if (line.trim() === '' || /^\s*\/\//.test(line)) return;
+    var kv = /^([A-Za-z_]+)\s*:\s*(.*)$/.exec(line);
+    if (!kv) {
+      throw ParseError('Defaults block, line ' + (index + 1) + ' is not "key: value": ' + line.trim());
+    }
+    var key = kv[1].toLowerCase();
+    if (KNOWN_KEYS.indexOf(key) === -1) {
+      throw ParseError('Defaults block: unknown key "' + kv[1] + '". Known keys: ' + KNOWN_KEYS.join(', '));
+    }
+    if (PER_FINDING_KEYS.indexOf(key) !== -1) {
+      throw ParseError(
+        '"' + key + '" cannot be a default — it belongs to a single finding. ' +
+          'Inheriting it silently would file findings against the wrong ' +
+          (key === 'assets' ? 'systems' : key === 'title' ? 'record' : 'person or unit') +
+          '. Put "' + key + ':" on each finding that needs it.'
+      );
+    }
+    out[key] = kv[2].trim();
+  });
+  return out;
+}
+
+/* Which header keys a finding block sets for itself. */
+function keysDefinedIn(block) {
+  var defined = {};
+  var lines = block.replace(/\r\n?/g, '\n').split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    if (/^[ \t]*#[ \t]*\S/.test(lines[i])) break; // header ends at the first section
+    var kv = /^([A-Za-z_]+)\s*:/.exec(lines[i]);
+    if (kv) defined[kv[1].toLowerCase()] = true;
+  }
+  return defined;
+}
+
+/* Defaults are applied textually, so there is only one parsing path. */
+function withDefaults(block, defaults) {
+  var defined = keysDefinedIn(block);
+  var extra = [];
+  Object.keys(defaults).forEach(function (key) {
+    if (!defined[key]) extra.push(key + ': ' + defaults[key]);
+  });
+  return extra.length ? extra.join('\n') + '\n' + block : block;
+}
+
+function parseBundle(text, options) {
+  if (typeof text !== 'string' || text.trim() === '') {
+    throw ParseError('The file is empty.');
+  }
+
+  var raw = splitBlocks(text);
+  // Remember that a separator was there even if what followed was blank,
+  // otherwise "defaults, separator, nothing" looks like a lone finding.
+  var hadSeparator = raw.length > 1;
+  var blocks = raw.filter(function (b) { return b.trim() !== ''; });
+  if (blocks.length === 0) throw ParseError('The file has no content.');
+
+  var defaults = {};
+  var first = 0;
+  if (hadSeparator && !hasSection(blocks[0])) {
+    defaults = parseDefaults(blocks[0]);
+    first = 1;
+  }
+
+  if (first >= blocks.length) {
+    throw ParseError('The file sets defaults but contains no findings.');
+  }
+
+  var findings = [];
+  for (var i = first; i < blocks.length; i++) {
+    var position = findings.length + 1;
+    try {
+      findings.push(parseFinding(withDefaults(blocks[i], defaults), options));
+    } catch (e) {
+      throw ParseError('Finding ' + position + ' of ' + (blocks.length - first) + ': ' + e.message);
+    }
+  }
+
+  var titles = {};
+  findings.forEach(function (f, index) {
+    var key = f.title.toLowerCase();
+    if (titles[key]) {
+      throw ParseError(
+        'Findings ' + titles[key] + ' and ' + (index + 1) + ' have the same title: ' + f.title
+      );
+    }
+    titles[key] = index + 1;
+  });
+
+  return { defaults: defaults, findings: findings };
+}
+
+/* ---------------------------------------------------------------- csv rows */
+
+/*
+ * One finding per row.
+ *
+ * Columns whose name matches a known key supply that field. Every other
+ * column becomes a description section, named after the column and kept in
+ * column order, so the spreadsheet's own layout decides the description —
+ * typically System, Issue, Impact, Measure.
+ */
+function parseFindingsCsv(text, csvReader, options) {
+  var reader = csvReader || (typeof window !== 'undefined' ? window.GrcCsv : null);
+  if (!reader) throw ParseError('The CSV reader is not available.');
+
+  var table = reader.parseCsvTable(text);
+
+  var keyColumns = {};
+  var sectionColumns = [];
+  table.header.forEach(function (name) {
+    // "Asset Search", "asset_search" and "assetsearch" are the same column.
+    var key = name.toLowerCase().replace(/[\s_-]+/g, '');
+    if (KNOWN_KEYS.indexOf(key) !== -1) keyColumns[name] = key;
+    else sectionColumns.push(name);
+  });
+
+  if (!sectionColumns.length) {
+    throw ParseError(
+      'No description columns. Add at least one column that is not ' +
+        KNOWN_KEYS.join('/') + ' — for example System, Issue, Impact, Measure.'
+    );
+  }
+
+  var findings = table.records.map(function (entry) {
+    var header = {};
+    Object.keys(keyColumns).forEach(function (column) {
+      var value = (entry.record[column] || '').trim();
+      if (value !== '') header[keyColumns[column]] = value;
+    });
+
+    var sections = [];
+    sectionColumns.forEach(function (column) {
+      var cell = entry.record[column];
+      if (cell === undefined || cell.trim() === '') return;
+      if (looksLikeHtml(cell)) {
+        sections.push({ name: column, html: sanitizeHtml(cell), paragraphs: [cell] });
+      } else {
+        sections.push({ name: column, lines: cell.replace(/\r\n?/g, '\n').split('\n') });
+      }
+    });
+
+    return buildFinding(header, sections, {
+      style: 'csv',
+      titlePrefix: (options || {}).titlePrefix,
+      where: 'Row ' + entry.rowNumber + ' ("' + (entry.record[findTitleColumn(keyColumns)] || '').slice(0, 40) + '")',
+    });
+  });
+
+  var titles = {};
+  findings.forEach(function (f, index) {
+    var key = f.title.toLowerCase();
+    if (titles[key]) {
+      throw ParseError(
+        'Rows ' + titles[key] + ' and ' + (index + 1) + ' have the same title: ' + f.title
+      );
+    }
+    titles[key] = index + 1;
+  });
+
+  return { defaults: {}, findings: findings, delimiter: table.delimiter, sectionColumns: sectionColumns };
+}
+
+function findTitleColumn(keyColumns) {
+  var found = '';
+  Object.keys(keyColumns).forEach(function (column) {
+    if (keyColumns[column] === 'title') found = column;
+  });
+  return found;
+}
+
+/* Picks the reader by shape so either format can be dropped on the tool. */
+function looksLikeCsv(text, filename) {
+  if (filename && /\.(csv|tsv)$/i.test(filename)) return true;
+  if (filename && /\.(txt|md)$/i.test(filename)) return false;
+  var firstLine = text.replace(/^﻿/, '').split(/\r?\n/)[0] || '';
+  return /(^|[,;\t])\s*title\s*($|[,;\t])/i.test(firstLine);
+}
+
+function parseAny(text, filename, csvReader, options) {
+  return looksLikeCsv(text, filename)
+    ? parseFindingsCsv(text, csvReader, options)
+    : parseBundle(text, options);
+}
+
+var api = {
+  parseFinding: parseFinding,
+  parseBundle: parseBundle,
+  parseFindingsCsv: parseFindingsCsv,
+  parseAny: parseAny,
+  looksLikeCsv: looksLikeCsv,
+  sectionsToHtml: sectionsToHtml,
+  escapeHtml: escapeHtml,
+  applyTitlePrefix: applyTitlePrefix,
+  splitSearches: splitSearches,
+  sanitizeHtml: sanitizeHtml,
+  looksLikeHtml: looksLikeHtml,
+  SEVERITIES: SEVERITIES,
+  HANDLINGS: HANDLINGS,
+  CATEGORIES: CATEGORIES,
+  CATEGORY_LABELS: CATEGORY_LABELS,
+  DEFAULT_CATEGORY: DEFAULT_CATEGORY,
+};
+
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+if (typeof window !== 'undefined') window.GrcFindingParser = api;
+
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var parseAny = window.GrcFindingParser.parseAny;
+  var $ = function (id) { return document.getElementById(id); };
+  var input = $('input'), result = $('result');
+  var loadedName = '';
+
+  var SAMPLE = [
+    'title:    Password in Configuration File',
+    'severity: LOW',
+    'handling: NOT_YET_DETERMINED',
+    'due:      31.10.2027',
+    'category: RSO_IT_AUDIT',
+    '',
+    '# System',
+    'app-int (10.0.0.11); db-int (10.0.0.12)',
+    '',
+    '# Issue',
+    'Hard-wrapped lines are joined back into one paragraph.',
+    '',
+    'A blank line starts a new paragraph.',
+    '',
+    '# Impact',
+    'What an attacker gains.',
+    '',
+    '# Measure',
+    'What to do about it.',
+  ].join('\n');
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function row(k, v) {
+    return '<dt>' + k + '</dt><dd>' + (v == null || v === '' ? '<em>not set</em>' : esc(v)) + '</dd>';
+  }
+
+  function check() {
+    var text = input.value;
+    result.hidden = false;
+
+    if (!text.trim()) {
+      result.innerHTML = '<div class="verdict bad">Nothing to check.</div>';
+      return;
+    }
+
+    var bundle;
+    try {
+      bundle = parseAny(text, loadedName, window.GrcCsv, { titlePrefix: $('prefix').value });
+    } catch (e) {
+      result.innerHTML =
+        '<div class="verdict bad">' + esc(e.name || 'Error') + '</div>' +
+        '<pre>' + esc(e.message) + '</pre>';
+      return;
+    }
+
+    var findings = bundle.findings;
+    var html =
+      '<div class="verdict ok">Parses cleanly — ' +
+      (findings.length === 1 ? '1 finding.' : findings.length + ' findings.') +
+      '</div>';
+
+    var defaultKeys = Object.keys(bundle.defaults);
+    if (defaultKeys.length) {
+      html += '<h2>Shared by every finding</h2><dl>' +
+        defaultKeys.map(function (k) { return row(k, bundle.defaults[k]); }).join('') +
+        '</dl>';
+    }
+
+    var notes = [];
+    if (findings.some(function (f) { return f.owner; })) {
+      notes.push('owner is resolved live in the GRC-Tool; this page cannot verify it');
+    }
+    if (findings.some(function (f) { return f.assets.length; })) {
+      notes.push('asset ids must be row keys (data-rk), not bracketed reference numbers');
+    }
+    if (findings.some(function (f) { return f.assetSearches.length > 1; })) {
+      notes.push('each search runs on its own in the picker and attaches up to five hits');
+    }
+    if (findings.some(function (f) { return f.assets.length && f.assetSearches.length; })) {
+      notes.push('a finding with both assets and searches links the ids; the first search is only the picker filter');
+    }
+    if (findings.some(function (f) { return f.category !== 'RSO_IT_AUDIT'; })) {
+      notes.push('a finding sets an Identifikationsquelle other than IT-Audit');
+    }
+    if (findings.length > 1) {
+      notes.push(findings.length + ' drafts would be created, one per finding');
+    }
+    if (notes.length) {
+      html += '<h2>Notes</h2><ul class="hint"><li>' + notes.map(esc).join('</li><li>') + '</li></ul>';
+    }
+
+    findings.forEach(function (f, i) {
+      html +=
+        '<h2>' + (findings.length > 1 ? 'Finding ' + (i + 1) + ' — ' : '') + esc(f.title) + '</h2>' +
+        '<dl>' +
+        row('severity', f.severity) +
+        row('handling', f.handling) +
+        row('due', f.due) +
+        row('owner', f.owner) +
+        row('ou', f.ou) +
+        row('Identifikationsquelle', f.category +
+          (window.GrcFindingParser.CATEGORY_LABELS[f.category]
+            ? '  (' + window.GrcFindingParser.CATEGORY_LABELS[f.category] + ')'
+            : '')) +
+        row('assets', f.assets.length ? f.assets.join(', ') : null) +
+        row('searches', f.assetSearches.length
+          ? f.assetSearches.map(function (t) { return '"' + t + '"'; }).join('  +  ')
+          : null) +
+        row('sections', f.sections.map(function (s) { return s.name + '(' + s.paragraphs.length + ')'; }).join(' ')) +
+        row('length', f.descriptionHtml.length + ' chars of HTML') +
+        '</dl>' +
+        '<div class="rendered">' + f.descriptionHtml + '</div>' +
+        '<pre>' + esc(f.descriptionHtml) + '</pre>';
+    });
+
+    result.innerHTML = html;
+  }
+
+  $('check').addEventListener('click', check);
+  $('prefix').addEventListener('change', function () { if (input.value.trim()) check(); });
+  $('sample').addEventListener('click', function () { loadedName = 'sample.txt'; input.value = SAMPLE; check(); });
+  $('theme').addEventListener('click', function () {
+    var cur = document.documentElement.getAttribute('data-theme');
+    document.documentElement.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark');
+  });
+
+  function readFile(file) {
+    var r = new FileReader();
+    r.onload = function () { loadedName = file.name; input.value = String(r.result); check(); };
+    r.readAsText(file, 'utf-8');
+  }
+
+  $('file').addEventListener('change', function (e) {
+    if (e.target.files && e.target.files[0]) readFile(e.target.files[0]);
+  });
+
+  document.addEventListener('dragover', function (e) { e.preventDefault(); });
+  document.addEventListener('drop', function (e) {
+    e.preventDefault();
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
+  });
+
+  input.addEventListener('keydown', function (e) {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') check();
+  });
+})();
+</script>
+</body>
+</html>

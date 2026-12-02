@@ -1,0 +1,3370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worksheet to Findings CSV</title>
+<style>
+  :root {
+    --bg: #f6f7f8; --fg: #1d2125; --muted: #5d666e;
+    --panel: #fff; --line: #d6dadf; --ok: #1d6b3f; --bad: #a32020;
+    --warn: #8a6100; --accent: #27554a;
+  }
+  :root:not([data-theme="light"]) {
+    @media (prefers-color-scheme: dark) {
+      --bg: #14171a; --fg: #e8eaed; --muted: #9aa3ab;
+      --panel: #1d2125; --line: #333a41; --ok: #6ee7a0; --bad: #ff8f8f;
+      --warn: #e8c069; --accent: #8fd6c4;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #14171a; --fg: #e8eaed; --muted: #9aa3ab;
+    --panel: #1d2125; --line: #333a41; --ok: #6ee7a0; --bad: #ff8f8f;
+    --warn: #e8c069; --accent: #8fd6c4;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 24px 16px 64px;
+  }
+  main { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lede { color: var(--muted); margin: 0 0 20px; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 8px; padding: 16px; margin-bottom: 16px;
+  }
+  .drop {
+    border: 2px dashed var(--line); border-radius: 8px; padding: 28px 16px;
+    text-align: center; color: var(--muted);
+  }
+  .drop.over { border-color: var(--accent); color: var(--fg); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  button, label.filebtn {
+    font: 14px sans-serif; padding: 8px 13px; cursor: pointer;
+    border: 1px solid transparent; border-radius: 6px;
+    background: var(--accent); color: #fff;
+  }
+  button.secondary, label.filebtn.secondary {
+    background: transparent; color: var(--fg); border-color: var(--line);
+  }
+  button[disabled] { opacity: .5; cursor: default; }
+  input[type=file] { display: none; }
+  table.map { border-collapse: collapse; width: 100%; font-size: 14px; }
+  table.map td, table.map th { border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: left; }
+  table.map th { color: var(--muted); font-weight: 600; }
+  code { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  pre {
+    white-space: pre-wrap; word-break: break-word; margin: 8px 0 0;
+    font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+    background: var(--bg); border: 1px solid var(--line);
+    border-radius: 6px; padding: 10px; max-height: 320px; overflow: auto;
+  }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .04em;
+       color: var(--muted); margin: 18px 0 8px; }
+  .verdict { font-weight: 600; }
+  .verdict.ok { color: var(--ok); }
+  .verdict.bad { color: var(--bad); }
+  ul.warn { color: var(--warn); font-size: 13px; padding-left: 20px; margin: 6px 0 0; }
+  .finding { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin-top: 10px; }
+  .finding h3 { font-size: 15px; margin: 0 0 6px; }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+  .rendered { border-left: 3px solid var(--line); padding-left: 12px; }
+  .rendered p { margin: 7px 0; }
+  .rendered ul { margin: 7px 0; }
+  .hint { color: var(--muted); font-size: 13px; }
+  select {
+    font: 13px sans-serif; padding: 5px 7px; border: 1px solid var(--line);
+    border-radius: 6px; background: var(--bg); color: var(--fg); max-width: 100%;
+  }
+  select[disabled] { opacity: .55; }
+  table.map th label { font-weight: 600; }
+
+  /* ------------------------------------------------------------------- tabs */
+  header { margin-bottom: 18px; }
+  .tabs {
+    display: flex; gap: 4px; align-items: stretch; flex-wrap: wrap;
+    border-bottom: 1px solid var(--line); margin-bottom: 20px;
+  }
+  .tabs [role="tab"] {
+    background: transparent; color: var(--muted); border: 1px solid transparent;
+    border-bottom: none; border-radius: 8px 8px 0 0;
+    padding: 9px 16px 10px; margin-bottom: -1px;
+    font: 15px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; gap: 3px; text-align: left; cursor: pointer;
+  }
+  .tabs [role="tab"]:hover { color: var(--fg); }
+  .tabs [role="tab"][aria-selected="true"] {
+    color: var(--fg); font-weight: 600;
+    background: var(--panel); border-color: var(--line);
+    border-bottom: 1px solid var(--panel);
+  }
+  .tabs [role="tab"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tabs .step {
+    font: 600 11px/1 -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: .07em; text-transform: uppercase; color: var(--muted);
+  }
+  .tabs [role="tab"][aria-selected="true"] .step { color: var(--accent); }
+  .tabs__theme { margin-left: auto; align-self: center; padding: 6px 11px; font-size: 13px; }
+  [role="tabpanel"]:focus { outline: none; }
+  .next { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 18px; }
+  button.linkish {
+    background: none; border: none; padding: 0; color: var(--accent);
+    font: inherit; text-decoration: underline; cursor: pointer;
+  }
+  button.linkish:hover { text-decoration: none; }
+  @media (max-width: 520px) {
+    .tabs [role="tab"] { padding: 8px 10px 9px; font-size: 14px; }
+    .tabs__theme { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Audit report tools</h1>
+    <p class="lede">
+      The two steps either side of the GRC import. Everything runs in this page:
+      files are unzipped, read, edited and repacked here. Nothing is uploaded and
+      the page loads nothing from anywhere — it works with the network off.
+    </p>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Which step">
+    <button type="button" role="tab" id="tab-worksheet" aria-controls="panel-worksheet"
+            aria-selected="true" data-panel="panel-worksheet">
+      <span class="step">Before</span>
+      Worksheet &rarr; findings CSV
+    </button>
+    <button type="button" role="tab" id="tab-report" aria-controls="panel-report"
+            aria-selected="false" tabindex="-1" data-panel="panel-report">
+      <span class="step">After</span>
+      Report &larr; GRC numbers
+    </button>
+    <button class="secondary tabs__theme" id="theme" type="button">Toggle theme</button>
+  </div>
+
+  <!-- ------------------------------------------------- step one: the worksheet -->
+
+  <section id="panel-worksheet" role="tabpanel" aria-labelledby="tab-worksheet" tabindex="0">
+    <p class="lede">
+      Converts the audit worksheet's tables into the CSV the importer reads,
+      keeping bold, italics and lists.
+    </p>
+
+    <div class="panel">
+      <div class="drop" id="drop">Drop a <strong>.docx</strong> here, or</div>
+      <div class="row">
+        <label class="filebtn">Choose a file<input type="file" id="file" accept=".docx"></label>
+        <button id="download" disabled>Download CSV</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2 style="margin-top:0">Column mapping</h2>
+      <table class="map">
+        <tr><th>Worksheet column</th><th>Becomes</th></tr>
+        <tr><td>System</td><td><code>System</code> section</td></tr>
+        <tr><td>Finding</td><td>bold first line → <code>title</code>, the rest → <code>Issue</code> section</td></tr>
+        <tr><td>Measures</td><td><code>Measure</code> section</td></tr>
+        <tr><td>Assessment</td><td><code>severity</code>, read from the <em>Rating</em> line</td></tr>
+        <tr><td>Who</td><td><code>owner</code></td></tr>
+        <tr><td>Deadline</td><td><code>ou</code></td></tr>
+        <tr><td>Status</td><td><code>asset search</code> — each line of the cell becomes one search,
+          joined with <code>;</code>, and the importer runs them one at a time</td></tr>
+        <tr><td><em>(not a column)</em></td><td>the project title prefix is added at import time, not here, so one
+          CSV can be filed under whichever prefix is set</td></tr>
+        <tr><td><em>(not a column)</em></td><td>Identifikationsquelle is set to <code>IT-Audit</code> by the importer;
+          add a <code>category</code> column only to file something under a different source</td></tr>
+        <tr><td><em>(any column)</em></td><td>a row with a <code>GRC-Feststellung: F12345</code> line is already
+          filed, so it is left out; a <code>GRC-Feststellung: F[xxxx]</code> placeholder is kept out of the
+          issue's text</td></tr>
+      </table>
+    </div>
+
+    <div class="panel" id="result" hidden></div>
+
+    <div class="panel" id="loader">
+      <h2 style="margin-top:0">Then load the importer in the GRC-Tool</h2>
+      <p class="hint">
+        Open a new ISMS Security Issue, press <strong>F12</strong>, open <em>Console</em>,
+        paste this line and press Enter. The <em>Import finding</em> button appears.
+        Chrome asks you to type <code>allow pasting</code> the first time.
+      </p>
+      <pre id="loaderCommand"></pre>
+      <div class="row">
+        <button type="button" id="copyLoader">Copy command</button>
+        <span class="hint" id="loaderNote"></span>
+      </div>
+      <p class="hint" style="margin-bottom:0">
+        Using Tampermonkey instead? Install <a id="scriptLink" href="grc-draft.user.js">grc-draft.user.js</a>,
+        then replace <code>[CUSTOMER]</code> in its <code>@match https://grct.[CUSTOMER].ch/*</code> line
+        with the customer's name, or add the real address under the script's
+        <em>Settings → User matches</em>, which survives updates.
+      </p>
+    </div>
+
+    <p class="hint next">
+      Once the drafts exist in the GRC-Tool,
+      <button type="button" class="linkish" data-goto="panel-report">write the numbers back into the report &rarr;</button>
+    </p>
+  </section>
+
+  <!-- --------------------------------------------------- step two: the report -->
+
+  <section id="panel-report" role="tabpanel" aria-labelledby="tab-report" tabindex="0" hidden>
+    <p class="lede">
+      Once the drafts exist, the importer's <strong>Download mapping</strong> button
+      writes a title-to-number CSV. Load that and the whole report here, and each
+      finding's <em>Measures</em> cell gets the GRC number at the end of it.
+      Everything else in the document is left exactly as it was: only
+      <code>word/document.xml</code> is rewritten, and the other parts are copied
+      across still compressed, byte for byte.
+    </p>
+
+    <div class="panel">
+      <div class="drop" id="dropReport">
+        Drop the <strong>mapping CSV</strong> and the <strong>report .docx</strong> here, or
+      </div>
+      <div class="row">
+        <label class="filebtn secondary">Mapping CSV<input type="file" id="mapFile" accept=".csv,.tsv,text/csv"></label>
+        <label class="filebtn secondary">Report .docx<input type="file" id="reportFile" accept=".docx"></label>
+        <button id="annotate" disabled>Annotate and download</button>
+      </div>
+      <table class="map" style="margin-top:14px">
+        <tr><th style="width:170px">Mapping</th><td id="mapState">not loaded</td></tr>
+        <tr><th>Report</th><td id="reportState">not loaded</td></tr>
+        <tr>
+          <th><label for="noteStyle">Note style</label></th>
+          <td><select id="noteStyle" disabled></select>
+            <span class="hint" id="noteHint"></span></td>
+        </tr>
+        <tr>
+          <th><label for="normalStyle">Blank-line style</label></th>
+          <td><select id="normalStyle" disabled><option>(load the report first)</option></select></td>
+        </tr>
+        <tr>
+          <th><label for="baseUrl">GRC-Tool address</label></th>
+          <td><input id="baseUrl" placeholder="https://grc.example.org" style="width:270px;
+            font:13px ui-monospace,Menlo,monospace;padding:5px 7px;border:1px solid var(--line);
+            border-radius:6px;background:var(--bg);color:var(--fg)">
+            <span class="hint">for a mapping downloaded before links, or a report with no mapping</span></td>
+        </tr>
+      </table>
+      <p class="hint" style="margin-bottom:0">
+        The line reads <strong>GRC-Feststellung:</strong> <u>F12345</u> — the label bold, the
+        number underlined and linked to the issue, in the report's own text colour rather than
+        hyperlink blue. Running it twice does not
+        stack lines — an existing one is rewritten, so a corrected mapping can be
+        applied again.
+      </p>
+      <p class="hint" style="margin-bottom:0">
+        A finding filed in an earlier audit is not in the mapping, but the auditor has
+        usually typed its number: <strong>GRC-Feststellung: F12345</strong>. That line is
+        rewritten the same way, so it becomes a link too. A
+        <strong>GRC-Feststellung: F[xxxx]</strong> placeholder is replaced by the new number.
+        With no new findings at all, the GRC-Tool address alone is enough.
+      </p>
+    </div>
+
+    <div class="panel" id="reportResult" hidden></div>
+
+    <p class="hint next">
+      Starting from a worksheet instead?
+      <button type="button" class="linkish" data-goto="panel-worksheet">&larr; convert it to the findings CSV</button>
+    </p>
+  </section>
+</main>
+
+<script>
+/*
+ * Reads the tables out of a Word document and renders each cell as the small
+ * subset of HTML the GRC-Tool's description field accepts.
+ *
+ * Works on an already-parsed XML document (word/document.xml), so the parsing
+ * rules are testable on their own and the unzipping stays a separate concern.
+ */
+
+'use strict';
+
+var W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+function esc(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function kids(node, name) {
+  var out = [];
+  for (var i = 0; i < node.childNodes.length; i++) {
+    var c = node.childNodes[i];
+    if (c.nodeType === 1 && c.localName === name && c.namespaceURI === W) out.push(c);
+  }
+  return out;
+}
+
+function firstChild(node, name) {
+  var found = kids(node, name);
+  return found.length ? found[0] : null;
+}
+
+/* A run's text, including the tabs and breaks Word stores as their own tags. */
+function runText(run) {
+  var text = '';
+  for (var i = 0; i < run.childNodes.length; i++) {
+    var c = run.childNodes[i];
+    if (c.nodeType !== 1 || c.namespaceURI !== W) continue;
+    if (c.localName === 't') text += c.textContent;
+    else if (c.localName === 'tab') text += ' ';
+    else if (c.localName === 'br') text += '\n';
+  }
+  return text;
+}
+
+function runStyle(run) {
+  var rpr = firstChild(run, 'rPr');
+  if (!rpr) return { bold: false, italic: false, underline: false };
+  function on(name) {
+    var el = firstChild(rpr, name);
+    if (!el) return false;
+    var val = el.getAttributeNS(W, 'val');
+    return val !== '0' && val !== 'false' && val !== 'none';
+  }
+  return { bold: on('b'), italic: on('i'), underline: on('u') };
+}
+
+/*
+ * A list item is either one of Word's numbered paragraphs or one carrying a
+ * style whose name says list. House styles are the common case here — the
+ * worksheet's own OCList, OneConsultListStyle and friends — so looking only
+ * for numPr misses every list in it.
+ *
+ * Returns 'ol' for a style that names itself numbered, otherwise 'ul', or
+ * null when the paragraph is not a list item at all. The style name is the
+ * only signal available without resolving numbering.xml, and it is the one
+ * these templates are consistent about.
+ */
+function listKind(p) {
+  var ppr = firstChild(p, 'pPr');
+  if (!ppr) return null;
+  var style = firstChild(ppr, 'pStyle');
+  var name = style ? style.getAttributeNS(W, 'val') || '' : '';
+  var named = /list/i.test(name);
+  if (!named && !firstChild(ppr, 'numPr')) return null;
+  return /number|ordered|decimal/i.test(name) ? 'ol' : 'ul';
+}
+
+/* Every run of a paragraph, as plain text. */
+function paragraphText(p) {
+  return runsOf(p).map(runText).join('');
+}
+
+/* True when a paragraph has text and every run of it is bold. */
+function isAllBold(p) {
+  var runs = runsOf(p).filter(function (r) { return runText(r).trim() !== ''; });
+  if (!runs.length) return false;
+  return runs.every(function (r) { return runStyle(r).bold; });
+}
+
+/*
+ * Renders a paragraph's runs, merging neighbours that share a style so the
+ * markup does not echo Word's habit of splitting a sentence across runs.
+ */
+/*
+ * A paragraph's runs, including those wrapped in a hyperlink. Word puts the
+ * text of a link inside <w:hyperlink>, so walking direct children alone drops
+ * every linked word in the document -- including the issue numbers this tool
+ * writes back.
+ */
+function runsOf(p) {
+  var out = [];
+  var children = p.childNodes;
+  for (var i = 0; i < children.length; i++) {
+    var c = children[i];
+    if (c.nodeType !== 1 || c.namespaceURI !== W) continue;
+    if (c.localName === 'r') out.push(c);
+    else if (c.localName === 'hyperlink') out = out.concat(kids(c, 'r'));
+  }
+  return out;
+}
+
+function paragraphInnerHtml(p, options) {
+  var opts = options || {};
+  var parts = [];
+  var pending = null;
+
+  function flush() {
+    if (!pending || pending.text === '') return;
+    var html = esc(pending.text).replace(/\n/g, '<br>');
+    if (!opts.plain) {
+      if (pending.style.bold) html = '<strong>' + html + '</strong>';
+      if (pending.style.italic) html = '<em>' + html + '</em>';
+      if (pending.style.underline) html = '<u>' + html + '</u>';
+    }
+    parts.push(html);
+    pending = null;
+  }
+
+  runsOf(p).forEach(function (r) {
+    var text = runText(r);
+    if (text === '') return;
+    var style = runStyle(r);
+    if (
+      pending &&
+      pending.style.bold === style.bold &&
+      pending.style.italic === style.italic &&
+      pending.style.underline === style.underline
+    ) {
+      pending.text += text;
+      return;
+    }
+    flush();
+    pending = { text: text, style: style };
+  });
+  flush();
+
+  return parts.join('');
+}
+
+/*
+ * A cell as HTML: paragraphs become <p>, consecutive list paragraphs collapse
+ * into one <ul>, and an empty paragraph between blocks becomes the <p><br></p>
+ * spacer the tool already uses.
+ */
+function cellToHtml(tc, options) {
+  var opts = options || {};
+  var paragraphs = kids(tc, 'p');
+  var from = opts.skipParagraphs || 0;
+  var out = [];
+  var list = null;
+  var listTag = 'ul';
+  var pendingBreak = false;
+
+  function closeList() {
+    if (!list) return;
+    out.push('<' + listTag + '>' + list.join('') + '</' + listTag + '>');
+    list = null;
+  }
+
+  for (var i = from; i < paragraphs.length; i++) {
+    var p = paragraphs[i];
+    // the issue's own number is not part of its description
+    if (opts.dropGrcLines && grcReference(paragraphText(p))) continue;
+    var inner = paragraphInnerHtml(p, opts);
+
+    if (inner.trim() === '') {
+      if (out.length || list) pendingBreak = true;
+      continue;
+    }
+
+    var kind = listKind(p);
+    if (kind) {
+      // a bulleted run and a numbered run are separate lists
+      if (list && kind !== listTag) closeList();
+      if (!list) {
+        list = [];
+        listTag = kind;
+      }
+      list.push('<li>' + inner + '</li>');
+      pendingBreak = false;
+      continue;
+    }
+
+    closeList();
+    if (pendingBreak) {
+      out.push('<p><br></p>');
+      pendingBreak = false;
+    }
+    out.push('<p>' + inner + '</p>');
+  }
+
+  closeList();
+  return out.join('');
+}
+
+function cellToText(tc) {
+  return kids(tc, 'p')
+    .map(paragraphText)
+    .join('\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/*
+ * Splits a Finding cell into its bold lead-in and the rest.
+ *
+ * The worksheet writes the finding's name as a fully bold first paragraph and
+ * the description underneath, so the title is the first paragraph when all of
+ * its runs are bold.
+ */
+function splitTitleAndBody(tc, options) {
+  var opts = options || {};
+  var paragraphs = kids(tc, 'p');
+  var first = null;
+  var index = -1;
+  for (var i = 0; i < paragraphs.length; i++) {
+    if (paragraphText(paragraphs[i]).trim() === '') continue;
+    first = paragraphs[i];
+    index = i;
+    break;
+  }
+  if (!first || !isAllBold(first)) {
+    return { title: '', bodyHtml: cellToHtml(tc, opts) };
+  }
+  return {
+    title: paragraphText(first).replace(/\s+/g, ' ').trim(),
+    bodyHtml: cellToHtml(tc, { skipParagraphs: index + 1, dropGrcLines: opts.dropGrcLines }),
+  };
+}
+
+/*
+ * Pulls the rating out of an assessment cell.
+ *
+ * The cell reads as a label paragraph followed by its value — "Rating:" then
+ * "High (8)" — so the word after the label is taken and the score dropped.
+ * "Info" is the worksheet's lowest band and the tool's "Very Low / Info".
+ */
+var RATINGS = [
+  { match: /^crit/i, severity: 'SEV_CRITICAL' },
+  { match: /^high/i, severity: 'SEV_HIGH' },
+  { match: /^med/i, severity: 'SEV_MEDIUM' },
+  { match: /^low/i, severity: 'SEV_LOW' },
+  { match: /^(info|very\s*low)/i, severity: 'SEV_VERY_LOW' },
+];
+
+function parseRating(text) {
+  if (!text) return null;
+  var flat = String(text).replace(/\s+/g, ' ');
+  var m = /Rating\s*:?\s*([A-Za-zÄÖÜäöü ]+)/i.exec(flat);
+  var word = m ? m[1].trim() : flat.trim();
+  // the value may follow the label on the next line, which flattens to a space
+  word = word.split(/[(\d]/)[0].trim();
+  for (var i = 0; i < RATINGS.length; i++) {
+    if (RATINGS[i].match.test(word)) return RATINGS[i].severity;
+  }
+  return null;
+}
+
+/*
+ * A "GRC-Feststellung: F12345" line: the issue a finding is filed under.
+ *
+ * The converter writes these back into the report, but auditors also type them
+ * by hand for findings that were filed in an earlier audit. Typed ones vary, so
+ * the label is matched loosely -- "GRC-Feststellung:", "GRC Feststellung",
+ * any dash -- and only at the start of a paragraph, so a sentence that merely
+ * mentions an issue is not taken for one.
+ *
+ * Returns null for any other paragraph, otherwise:
+ *
+ *   numbers      every number on the line, without its F: ['12345']
+ *   numbersOnly  true when the line holds nothing but those numbers, so it can
+ *                be rewritten without losing anything an auditor wrote
+ *
+ * A line with no number at all is a template placeholder -- "F[xxxx]" -- for a
+ * finding that is not filed yet.
+ */
+var GRC_LABEL = /^GRC[\s\-‐-―]*Feststellung(?:en)?\b\s*:?\s*/i;
+
+function grcReference(text) {
+  var flat = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+  var label = GRC_LABEL.exec(flat);
+  if (!label) return null;
+  var value = flat.slice(label[0].length).trim();
+  var numbers = value.match(/\d+/g) || [];
+  var rest = value
+    .replace(/F?\s*[-‐-―]?\s*\d+/gi, '')
+    .replace(/\b(?:und|and)\b/gi, '')
+    .replace(/[\s,;\/&+.]/g, '');
+  return { value: value, numbers: numbers, numbersOnly: numbers.length > 0 && rest === '' };
+}
+
+/* The GRC lines in one cell, each with the paragraph it is in. */
+function grcReferencesIn(tc) {
+  var out = [];
+  kids(tc, 'p').forEach(function (p) {
+    var ref = grcReference(paragraphText(p));
+    if (ref) out.push({ paragraph: p, ref: ref });
+  });
+  return out;
+}
+
+/* Every table, with its header row and its cell elements. */
+function extractTables(xmlDoc) {
+  var tables = [];
+  var tbls = xmlDoc.getElementsByTagNameNS(W, 'tbl');
+  for (var i = 0; i < tbls.length; i++) {
+    var rows = kids(tbls[i], 'tr');
+    if (!rows.length) continue;
+    var header = kids(rows[0], 'tc').map(function (tc) {
+      return cellToText(tc).replace(/\s+/g, ' ').trim();
+    });
+    var body = [];
+    for (var r = 1; r < rows.length; r++) {
+      var cells = kids(rows[r], 'tc');
+      if (cells.length) body.push(cells);
+    }
+    tables.push({ header: header, rows: body });
+  }
+  return tables;
+}
+
+var api = {
+  extractTables: extractTables,
+  cellToHtml: cellToHtml,
+  cellToText: cellToText,
+  splitTitleAndBody: splitTitleAndBody,
+  parseRating: parseRating,
+  grcReference: grcReference,
+  grcReferencesIn: grcReferencesIn,
+  paragraphText: paragraphText,
+  isAllBold: isAllBold,
+  runsOf: runsOf,
+  listKind: listKind,
+};
+
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+if (typeof window !== 'undefined') window.GrcDocx = api;
+
+/*
+ * Turns an audit worksheet's tables into the findings CSV the importer reads.
+ *
+ * The worksheet's columns carry some names that do not describe what is in
+ * them — the organisational unit lives under "Deadline" and the asset under
+ * "Status" — so the mapping is spelled out here rather than guessed at.
+ */
+
+'use strict';
+
+var COLUMN_MAP = [
+  { from: 'System', to: 'System', kind: 'oneline' },
+  { from: 'Finding', to: 'Issue', kind: 'finding' },
+  { from: 'Measures', to: 'Measure', kind: 'section' },
+  { from: 'Assessment', to: 'severity', kind: 'rating' },
+  { from: 'Who', to: 'owner', kind: 'text' },
+  { from: 'Deadline', to: 'ou', kind: 'text' },
+  { from: 'Status', to: 'asset search', kind: 'searches' },
+];
+
+var OUT_COLUMNS = ['title', 'severity', 'owner', 'ou', 'asset search', 'System', 'Issue', 'Measure'];
+
+function headerIndex(header, name) {
+  for (var i = 0; i < header.length; i++) {
+    if (header[i].toLowerCase().replace(/\s+/g, '') === name.toLowerCase().replace(/\s+/g, '')) return i;
+  }
+  return -1;
+}
+
+/* A table counts as a findings table when it carries the columns we need. */
+function isFindingsTable(header) {
+  return headerIndex(header, 'Finding') !== -1 && headerIndex(header, 'System') !== -1;
+}
+
+/*
+ * The issue numbers a row already cites, from a "GRC-Feststellung: F12345" line
+ * in any of its cells. A finding filed in an earlier audit carries one, typed
+ * by the auditor; filing it again would make a second issue for the same thing.
+ * A line with no number -- the template's "F[xxxx]" -- cites nothing.
+ */
+function filedAs(cells, docx) {
+  var numbers = [];
+  cells.forEach(function (tc) {
+    docx.grcReferencesIn(tc).forEach(function (found) {
+      found.ref.numbers.forEach(function (n) {
+        if (numbers.indexOf(n) === -1) numbers.push(n);
+      });
+    });
+  });
+  return numbers;
+}
+
+function convertTables(tables, docx, options) {
+  var opts = options || {};
+  var map = opts.columnMap || COLUMN_MAP;
+  var records = [];
+  var warnings = [];
+  // rows left out because they already cite an issue
+  var existing = [];
+  var tablesUsed = 0;
+
+  tables.forEach(function (table, ti) {
+    if (!isFindingsTable(table.header)) return;
+    tablesUsed++;
+
+    var missing = map
+      .map(function (m) { return m.from; })
+      .filter(function (name) { return headerIndex(table.header, name) === -1; });
+    if (missing.length) {
+      warnings.push('Table ' + (ti + 1) + ' has no ' + missing.join(', ') + ' column; those fields stay empty.');
+    }
+
+    table.rows.forEach(function (cells, ri) {
+      var where = 'table ' + (ti + 1) + ', row ' + (ri + 1);
+      var record = {};
+      OUT_COLUMNS.forEach(function (c) { record[c] = ''; });
+
+      map.forEach(function (m) {
+        var index = headerIndex(table.header, m.from);
+        if (index === -1 || index >= cells.length) return;
+        var tc = cells[index];
+
+        if (m.kind === 'finding') {
+          var split = docx.splitTitleAndBody(tc, { dropGrcLines: true });
+          record.title = split.title;
+          record[m.to] = split.bodyHtml;
+          if (!split.title) {
+            warnings.push(
+              where + ': the Finding cell has no bold first line, so there is no title. ' +
+                'Its whole text became the description.'
+            );
+          }
+          return;
+        }
+
+        if (m.kind === 'rating') {
+          var text = docx.cellToText(tc);
+          var severity = docx.parseRating(text);
+          if (severity) record[m.to] = severity;
+          else if (text) warnings.push(where + ': could not read a rating from "' + text.replace(/\s+/g, ' ').slice(0, 60) + '".');
+          return;
+        }
+
+        if (m.kind === 'section') {
+          // a "GRC-Feststellung: F[xxxx]" placeholder is for the report, not the issue
+          record[m.to] = docx.cellToHtml(tc, { dropGrcLines: true });
+          return;
+        }
+
+        /*
+         * The System cell lists a host, its address and a port on separate
+         * lines, and several hosts separated by a blank one. Hand-written
+         * findings put that on a single line, so the lines of one host join
+         * with a space and the hosts with a semicolon.
+         */
+        if (m.kind === 'oneline') {
+          record[m.to] = docx
+            .cellToText(tc)
+            .split(/\n\s*\n/)
+            .map(function (group) { return group.split('\n').join(' ').replace(/\s+/g, ' ').trim(); })
+            .filter(function (g) { return g !== ''; })
+            .join('; ');
+          return;
+        }
+
+        /*
+         * The asset column can name more than one thing to look for, each on
+         * its own line in the worksheet. The importer runs ";"-separated
+         * searches one at a time, so the lines become that.
+         */
+        if (m.kind === 'searches') {
+          record[m.to] = docx
+            .cellToText(tc)
+            .split('\n')
+            .map(function (line) { return line.replace(/\s+/g, ' ').trim(); })
+            .filter(function (line) { return line !== ''; })
+            .join('; ');
+          return;
+        }
+
+        record[m.to] = docx.cellToText(tc).replace(/\s+/g, ' ').trim();
+      });
+
+      // A row with no finding text at all is a spacer, not a finding.
+      if (!record.title && !record.Issue) return;
+
+      var numbers = filedAs(cells, docx);
+      if (numbers.length) {
+        existing.push({ where: where, title: record.title || 'untitled', numbers: numbers });
+        return;
+      }
+
+      if (!record.severity) {
+        warnings.push(where + ' ("' + (record.title || 'untitled').slice(0, 40) + '") has no severity.');
+      }
+      records.push(record);
+    });
+  });
+
+  if (!tablesUsed) {
+    throw new Error(
+      'No findings table found. A table needs a header row with at least a "System" and a "Finding" column.'
+    );
+  }
+
+  return {
+    records: records,
+    warnings: warnings,
+    existing: existing,
+    columns: OUT_COLUMNS,
+    tablesUsed: tablesUsed,
+  };
+}
+
+/* RFC 4180 output: quote whenever a delimiter, quote or newline is present. */
+/*
+ * The findings CSV, through the writer that lives next to the reader. The
+ * default columns are this converter's own.
+ */
+function toCsv(records, columns, delimiter) {
+  var csv = (typeof window !== 'undefined' && window.GrcCsv) ||
+    (typeof require === 'function' ? require('./parse-csv.js') : null);
+  if (!csv) throw new Error('The CSV writer is not available.');
+  return csv.toCsv(records, columns || OUT_COLUMNS, delimiter);
+}
+
+var api = {
+  COLUMN_MAP: COLUMN_MAP,
+  OUT_COLUMNS: OUT_COLUMNS,
+  convertTables: convertTables,
+  filedAs: filedAs,
+  isFindingsTable: isFindingsTable,
+  headerIndex: headerIndex,
+  toCsv: toCsv,
+};
+
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+if (typeof window !== 'undefined') window.GrcConvert = api;
+
+/*
+ * A small RFC 4180 reader, written for files that come out of Excel.
+ *
+ * It handles what spreadsheets actually produce: a UTF-8 byte order mark, a
+ * semicolon or tab delimiter as well as a comma, quoted fields containing the
+ * delimiter or line breaks, doubled quotes, and CRLF endings.
+ */
+
+'use strict';
+
+function CsvError(message) {
+  var e = new Error(message);
+  e.name = 'CsvError';
+  return e;
+}
+
+/*
+ * Picks the delimiter by counting candidates outside quoted regions in the
+ * first line. Excel writes ";" wherever the decimal separator is a comma, so
+ * guessing "," unconditionally would read a whole row as one field.
+ */
+function detectDelimiter(text) {
+  var candidates = [',', ';', '\t'];
+  var counts = { ',': 0, ';': 0, '\t': 0 };
+  var inQuotes = false;
+
+  for (var i = 0; i < text.length; i++) {
+    var ch = text.charAt(i);
+    if (ch === '"') {
+      if (inQuotes && text.charAt(i + 1) === '"') i++;
+      else inQuotes = !inQuotes;
+      continue;
+    }
+    if (!inQuotes) {
+      if (ch === '\n') break;
+      if (counts[ch] !== undefined) counts[ch]++;
+    }
+  }
+
+  var best = ',';
+  var bestCount = 0;
+  candidates.forEach(function (c) {
+    if (counts[c] > bestCount) {
+      best = c;
+      bestCount = counts[c];
+    }
+  });
+  return best;
+}
+
+function parseCsv(text, options) {
+  var opts = options || {};
+  if (typeof text !== 'string') throw CsvError('Expected text to parse.');
+
+  // Excel prefixes UTF-8 files with a byte order mark; left in place it would
+  // become part of the first column's name.
+  if (text.charAt(0) === '﻿') text = text.slice(1);
+  if (text.trim() === '') throw CsvError('The file is empty.');
+
+  var delimiter = opts.delimiter || detectDelimiter(text);
+  var rows = [];
+  var row = [];
+  var field = '';
+  var inQuotes = false;
+  var i = 0;
+  var line = 1;
+  var fieldStartedAtLine = 1;
+
+  function endField() {
+    row.push(field);
+    field = '';
+    fieldStartedAtLine = line;
+  }
+
+  function endRow() {
+    endField();
+    rows.push(row);
+    row = [];
+  }
+
+  while (i < text.length) {
+    var ch = text.charAt(i);
+
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text.charAt(i + 1) === '"') {
+          field += '"';
+          i += 2;
+          continue;
+        }
+        inQuotes = false;
+        i++;
+        continue;
+      }
+      if (ch === '\r') {
+        // normalise CRLF inside a quoted cell
+        if (text.charAt(i + 1) === '\n') i++;
+        field += '\n';
+        line++;
+        i++;
+        continue;
+      }
+      if (ch === '\n') line++;
+      field += ch;
+      i++;
+      continue;
+    }
+
+    if (ch === '"') {
+      if (field.trim() !== '') {
+        throw CsvError('Line ' + line + ': a quote may only open a field, not appear inside one.');
+      }
+      field = '';
+      inQuotes = true;
+      i++;
+      continue;
+    }
+
+    if (ch === delimiter) {
+      endField();
+      i++;
+      continue;
+    }
+
+    if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && text.charAt(i + 1) === '\n') i++;
+      line++;
+      endRow();
+      i++;
+      continue;
+    }
+
+    field += ch;
+    i++;
+  }
+
+  if (inQuotes) {
+    throw CsvError('A quoted field opened on line ' + fieldStartedAtLine + ' is never closed.');
+  }
+  if (field !== '' || row.length) endRow();
+
+  // Drop rows that are entirely empty — trailing newlines and spacer rows.
+  rows = rows.filter(function (r) {
+    return r.some(function (c) { return c.trim() !== ''; });
+  });
+
+  if (!rows.length) throw CsvError('The file has no rows.');
+
+  return { rows: rows, delimiter: delimiter };
+}
+
+/* Rows keyed by column name, with the header row consumed. */
+function parseCsvTable(text, options) {
+  var parsed = parseCsv(text, options);
+  var header = parsed.rows[0].map(function (h) { return h.trim(); });
+
+  var seen = {};
+  header.forEach(function (name, index) {
+    if (name === '') {
+      throw CsvError('Column ' + (index + 1) + ' has no name in the header row.');
+    }
+    var key = name.toLowerCase();
+    if (seen[key]) {
+      throw CsvError('Two columns are both named "' + name + '".');
+    }
+    seen[key] = true;
+  });
+
+  var records = [];
+  for (var r = 1; r < parsed.rows.length; r++) {
+    var cells = parsed.rows[r];
+    if (cells.length !== header.length) {
+      throw CsvError(
+        'Row ' + r + ' has ' + cells.length + ' field(s) but the header has ' + header.length +
+          '. A stray delimiter or an unclosed quote is the usual cause.'
+      );
+    }
+    var record = {};
+    header.forEach(function (name, index) {
+      record[name] = cells[index];
+    });
+    records.push({ record: record, rowNumber: r });
+  }
+
+  if (!records.length) throw CsvError('The file has a header row but no findings.');
+
+  return { header: header, records: records, delimiter: parsed.delimiter };
+}
+
+/*
+ * Writes a CSV the same reader can read back: the delimiter, a quote or a line
+ * break inside a value quotes the whole field and doubles the quotes, and the
+ * lines end CRLF, which is what RFC 4180 asks for and what Excel expects.
+ */
+function toCsv(records, columns, delimiter) {
+  var d = delimiter || ',';
+
+  function cell(value) {
+    var s = value == null ? '' : String(value);
+    if (s.indexOf(d) !== -1 || s.indexOf('"') !== -1 || /[\r\n]/.test(s)) {
+      return '"' + s.replace(/"/g, '""') + '"';
+    }
+    return s;
+  }
+
+  var lines = [columns.map(cell).join(d)];
+  records.forEach(function (r) {
+    lines.push(columns.map(function (c) { return cell(r[c]); }).join(d));
+  });
+  return lines.join('\r\n') + '\r\n';
+}
+
+var api = {
+  parseCsv: parseCsv,
+  parseCsvTable: parseCsvTable,
+  detectDelimiter: detectDelimiter,
+  toCsv: toCsv,
+};
+
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+if (typeof window !== 'undefined') window.GrcCsv = api;
+
+/*
+ * Parses a plain-text finding file into the field values the GRC-Tool expects.
+ *
+ * The format is a short header of "key: value" lines, then one or more
+ * "# Section" blocks that become the Beschreibung (description) HTML.
+ *
+ * Everything here is pure: no network, no DOM. See README.md for the format.
+ */
+
+'use strict';
+
+var SEVERITIES = ['SEV_VERY_LOW', 'SEV_LOW', 'SEV_MEDIUM', 'SEV_HIGH', 'SEV_CRITICAL'];
+
+var HANDLINGS = [
+  'IHA_NOT_YET_DETERMINED',
+  'IHA_AVOID',
+  'IHA_REDUCE',
+  'IHA_ACCEPT',
+  'IHA_TRANSFER',
+];
+
+/*
+ * The form's "Identifikationsquelle" dropdown — what identified the finding.
+ * Read off the real page, and kept as a guard so a typo fails here instead of
+ * silently filing a draft with the wrong source.
+ */
+var CATEGORIES = [
+  'RSO_ARCHITECTURE',
+  'RSO_INTERNAL_AUDIT',
+  'RSO_ISMS_COMPLIANCE',
+  'RSO_ISO_AUDIT_EXTERN',
+  'RSO_IT_AUDIT',
+  'RSO_OTHER',
+  'RSO_OT_AUDIT',
+  'RSO_OT_VUMA',
+  'RSO_RISK_TALK',
+  'RSO_SECURITY_EVENT',
+  'RSO_SELF_IDENTIFIED',
+  'RSO_SELF_IDENTIFIED_PROCESS',
+  'RSO_SELF_IDENTIFIED_RBRI',
+  'RSO_TPRM',
+  'RSO_VUMA',
+];
+
+/*
+ * Identifikationsquelle, as the dropdown labels each value. Shown in the dry
+ * run so what will be filed is readable rather than an enum name.
+ */
+var CATEGORY_LABELS = {
+  RSO_ARCHITECTURE: 'Architecture & Security Board',
+  RSO_INTERNAL_AUDIT: 'Internal Audit',
+  RSO_ISMS_COMPLIANCE: 'ISMS Compliance',
+  RSO_ISO_AUDIT_EXTERN: 'Externes ISO27001 Audit',
+  RSO_IT_AUDIT: 'IT-Audit',
+  RSO_OTHER: 'Andere',
+  RSO_OT_AUDIT: 'OT-Audit',
+  RSO_OT_VUMA: 'OT/CT Vulnerability Management',
+  RSO_RISK_TALK: 'Risk Talk',
+  RSO_SECURITY_EVENT: 'Sicherheitsereignis',
+  RSO_SELF_IDENTIFIED: 'Self-Identified',
+  RSO_SELF_IDENTIFIED_PROCESS: 'Self-Identified Prozess-Analyse',
+  RSO_SELF_IDENTIFIED_RBRI: 'Self-Identified RbRI',
+  RSO_TPRM: 'Third Party Risk Management',
+  RSO_VUMA: 'IT Vulnerability Management',
+};
+
+/*
+ * Everything this tool files comes out of an IT audit, so the
+ * Identifikationsquelle is always "IT-Audit" unless a finding says otherwise.
+ * It used to be left at whatever the form prefilled, which is blank.
+ */
+var DEFAULT_CATEGORY = 'RSO_IT_AUDIT';
+
+var KNOWN_KEYS = ['title', 'severity', 'handling', 'due', 'owner', 'ou', 'category', 'assets', 'assetsearch'];
+
+/*
+ * Keys that may never be inherited from a bundle's defaults block. Who owns a
+ * finding, which unit it sits in and which systems it affects are specific to
+ * one finding; inheriting them silently is how a batch ends up filed against
+ * the wrong person or the wrong hosts.
+ */
+var PER_FINDING_KEYS = ['title', 'owner', 'ou', 'assets', 'assetsearch'];
+
+function ParseError(message) {
+  var e = new Error(message);
+  e.name = 'ParseError';
+  return e;
+}
+
+/*
+ * The GRC description is HTML, so a cell may carry markup. Everything is
+ * escaped first and only a known set of tags is restored, which keeps the
+ * result safe whatever the cell held and drops any attributes along the way.
+ */
+var ALLOWED_TAGS = ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 'ul', 'ol', 'li'];
+
+function sanitizeHtml(raw) {
+  var text = String(raw);
+  var out = '';
+  var i = 0;
+  var tag = /^<(\/?)([a-zA-Z][a-zA-Z0-9]*)(?:\s[^>]*)?>/;
+  var entity = /^&(#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/;
+
+  while (i < text.length) {
+    var ch = text.charAt(i);
+
+    if (ch === '<') {
+      var m = tag.exec(text.slice(i));
+      if (m && ALLOWED_TAGS.indexOf(m[2].toLowerCase()) !== -1) {
+        out += '<' + m[1] + m[2].toLowerCase() + '>';
+        i += m[0].length;
+        continue;
+      }
+      out += '&lt;';
+      i++;
+      continue;
+    }
+
+    if (ch === '>') {
+      out += '&gt;';
+      i++;
+      continue;
+    }
+
+    if (ch === '&') {
+      // An escape that is already well formed is left alone; re-escaping it is
+      // what turned a <secret> placeholder into a visible &lt;secret&gt;.
+      var e = entity.exec(text.slice(i));
+      if (e) {
+        out += e[0];
+        i += e[0].length;
+        continue;
+      }
+      out += '&amp;';
+      i++;
+      continue;
+    }
+
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+function looksLikeHtml(raw) {
+  return /<\s*(p|ul|ol|li|br|strong|em|u)\b[^>]*>/i.test(raw);
+}
+
+/*
+ * Several asset searches can sit in one cell, separated by ";":
+ *
+ *   asset search: example; mandates ; example-org
+ *   -> ["example", "mandates", "example-org"]
+ *
+ * One finding often spans hosts that no single search string reaches, and
+ * each search is run on its own in the picker. Blank terms are dropped, so a
+ * trailing ";" is harmless.
+ *
+ * In a semicolon-delimited CSV the cell has to be quoted, or the spreadsheet
+ * splits it into columns before this ever sees it.
+ */
+function splitSearches(raw) {
+  if (raw == null) return [];
+  return String(raw)
+    .split(';')
+    .map(function (part) { return part.replace(/\s+/g, ' ').trim(); })
+    .filter(function (part) { return part !== ''; });
+}
+
+/*
+ * Prepends a project prefix to a title, as in "(RT-EXAMPLE) Log Files Readable".
+ *
+ * Idempotent: a title that already carries the prefix is returned untouched,
+ * because a CSV converted with one in place is imported with the same one set.
+ * "Already carries it" means the prefix sits at the front followed by a space
+ * or nothing at all, so a prefix of "(RT-A)" does not match a title beginning
+ * "(RT-ABC)".
+ *
+ * An empty prefix returns the title byte for byte, not even trimmed.
+ */
+function applyTitlePrefix(title, prefix) {
+  var p = String(prefix == null ? '' : prefix).replace(/\s+/g, ' ').trim();
+  if (p === '') return title;
+
+  var t = String(title == null ? '' : title).trim();
+  if (t === '') return title;
+
+  var normalised = t.replace(/\s+/g, ' ').toLowerCase();
+  var needle = p.toLowerCase();
+  if (normalised.indexOf(needle) === 0) {
+    var next = normalised.charAt(needle.length);
+    if (next === '' || next === ' ') return t;
+  }
+  return p + ' ' + t;
+}
+
+function escapeHtml(text) {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/* Accepts either the bare name ("LOW") or the full code ("SEV_LOW"). */
+function normalizeEnum(raw, prefix, allowed, label) {
+  var value = raw.trim().toUpperCase().replace(/[\s-]+/g, '_');
+  if (value.indexOf(prefix) !== 0) value = prefix + value;
+  if (allowed.indexOf(value) === -1) {
+    throw ParseError(
+      label + ' "' + raw.trim() + '" is not valid. Allowed: ' +
+        allowed.map(function (a) { return a.slice(prefix.length); }).join(', ')
+    );
+  }
+  return value;
+}
+
+/*
+ * Rebuilds the description markup in the same shape the tool already stores:
+ * the System section runs inline after a bold label, every other section gets
+ * a bold label on its own paragraph followed by its body paragraphs.
+ */
+function sectionsToHtml(sections) {
+  var out = [];
+  sections.forEach(function (section) {
+    var label = escapeHtml(section.name);
+
+    if (section.html) {
+      // A single paragraph still reads better beside its label, which is how
+      // the System line has always looked.
+      var single = /^<p>([\s\S]*)<\/p>$/i.exec(section.html);
+      if (/^system$/i.test(section.name) && single && single[1].indexOf('<p') === -1) {
+        out.push('<p><strong>' + label + '</strong>: ' + single[1] + '</p>');
+      } else {
+        out.push('<p><strong>' + label + ': </strong></p>');
+        out.push(section.html);
+      }
+      return;
+    }
+
+    var paragraphs = section.paragraphs.map(escapeHtml);
+    if (/^system$/i.test(section.name)) {
+      out.push('<p><strong>' + label + '</strong>: ' + paragraphs.join(' ') + '</p>');
+      return;
+    }
+    out.push('<p><strong>' + label + ': </strong></p>');
+    paragraphs.forEach(function (p, i) {
+      if (i > 0) out.push('<p><br></p>');
+      out.push('<p>' + p + '</p>');
+    });
+  });
+  return out.join('');
+}
+
+function parseFinding(text, options) {
+  if (typeof text !== 'string' || text.trim() === '') {
+    throw ParseError('The finding file is empty.');
+  }
+
+  var lines = text.replace(/\r\n?/g, '\n').split('\n');
+  var header = {};
+  var sections = [];
+  var current = null;
+  var inHeader = true;
+
+  lines.forEach(function (line, index) {
+    var lineNo = index + 1;
+
+    var sectionMatch = /^#\s*(.+?)\s*$/.exec(line);
+    if (sectionMatch) {
+      inHeader = false;
+      current = { name: sectionMatch[1], lines: [] };
+      sections.push(current);
+      return;
+    }
+
+    if (inHeader) {
+      if (line.trim() === '' || /^\s*(#|\/\/)/.test(line)) return;
+      var kv = /^([A-Za-z_]+)\s*:\s*(.*)$/.exec(line);
+      if (!kv) {
+        throw ParseError(
+          'Line ' + lineNo + ' is neither a "key: value" header nor a "# Section" heading: ' + line.trim()
+        );
+      }
+      var key = kv[1].toLowerCase();
+      if (KNOWN_KEYS.indexOf(key) === -1) {
+        throw ParseError(
+          'Line ' + lineNo + ': unknown key "' + kv[1] + '". Known keys: ' + KNOWN_KEYS.join(', ')
+        );
+      }
+      if (Object.prototype.hasOwnProperty.call(header, key)) {
+        throw ParseError('Line ' + lineNo + ': key "' + key + '" appears twice.');
+      }
+      header[key] = kv[2].trim();
+      return;
+    }
+
+    current.lines.push(line);
+  });
+
+  return buildFinding(header, sections, {
+    style: 'text',
+    titlePrefix: (options || {}).titlePrefix,
+  });
+}
+
+/*
+ * Validates and normalises one finding, whatever syntax it arrived in.
+ *
+ * `header` holds raw string values keyed by the names in KNOWN_KEYS, and
+ * `sections` is an ordered list of { name, lines } that becomes the
+ * description. Both the "# Section" text format and a CSV row land here, so
+ * the rules below are the only copy of them.
+ */
+function buildFinding(header, sections, context) {
+  var ctx = context || {};
+  var where = ctx.where ? ctx.where + ': ' : '';
+  var missing = ctx.style === 'csv'
+    ? function (key) { return 'Missing required column "' + key + '".'; }
+    : function (key) { return 'Missing required header "' + key + ':".'; };
+
+  if (!header.title) throw ParseError(where + missing('title'));
+  var rawTitle = header.title;
+  var prefixedTitle = applyTitlePrefix(rawTitle, ctx.titlePrefix);
+  if (!header.severity) throw ParseError(where + missing('severity'));
+  if (sections.length === 0) {
+    throw ParseError(
+      where + (ctx.style === 'csv'
+        ? 'No description columns had any text, so the description would be empty.'
+        : 'The file has no "# Section" blocks, so the description would be empty.')
+    );
+  }
+
+  // Blank lines separate paragraphs; wrapped lines inside a paragraph reflow.
+  sections.forEach(function (section) {
+    if (section.html) return;
+    var paragraphs = [];
+    var buffer = [];
+    section.lines.forEach(function (line) {
+      if (line.trim() === '') {
+        if (buffer.length) paragraphs.push(buffer.join(' ').trim());
+        buffer = [];
+        return;
+      }
+      buffer.push(line.trim());
+    });
+    if (buffer.length) paragraphs.push(buffer.join(' ').trim());
+    section.paragraphs = paragraphs.filter(function (p) { return p !== ''; });
+  });
+
+  var empty = sections.filter(function (s) { return !s.html && s.paragraphs.length === 0; });
+  if (empty.length) {
+    throw ParseError(
+      where + 'Section(s) with no text: ' +
+        empty.map(function (s) { return '"' + s.name + '"'; }).join(', ')
+    );
+  }
+
+  if (header.due && !/^\d{2}\.\d{2}\.\d{4}$/.test(header.due)) {
+    throw ParseError(where + 'due "' + header.due + '" must be formatted dd.MM.yyyy, e.g. 31.10.2027.');
+  }
+
+  var assetSearches = splitSearches(header.assetsearch);
+
+  var assets = [];
+  if (header.assets) {
+    assets = header.assets.split(/[\s,;]+/).filter(Boolean);
+    var bad = assets.filter(function (a) { return !/^\d+$/.test(a); });
+    if (bad.length) {
+      throw ParseError(
+        where + 'assets must be numeric row keys (e.g. 10001), got: ' + bad.join(', ') +
+          '. Note this is the internal row key, not the bracketed reference number.'
+      );
+    }
+  }
+
+  return {
+    title: prefixedTitle,
+    rawTitle: rawTitle,
+    severity: normalizeEnum(header.severity, 'SEV_', SEVERITIES, where + 'severity'),
+    handling: header.handling
+      ? normalizeEnum(header.handling, 'IHA_', HANDLINGS, where + 'handling')
+      : 'IHA_NOT_YET_DETERMINED',
+    due: header.due || null,
+    owner: header.owner || null,
+    ou: header.ou || null,
+    category: header.category
+      ? normalizeEnum(header.category, 'RSO_', CATEGORIES, where + 'category')
+      : DEFAULT_CATEGORY,
+    assets: assets,
+    assetSearch: header.assetsearch || null,
+    assetSearches: assetSearches,
+    sections: sections.map(function (s) {
+      return { name: s.name, paragraphs: s.paragraphs, html: s.html || null };
+    }),
+    descriptionHtml: sectionsToHtml(sections),
+  };
+}
+
+/* ------------------------------------------------------------------ bundles */
+
+/*
+ * A bundle holds several findings in one file, separated by a line of three or
+ * more dashes. A leading block that declares no title and opens no section is
+ * taken as defaults for every finding after it, which is how one owner and one
+ * set of assets get shared across a batch.
+ *
+ * A file with no separator and a title parses exactly as it always did, so
+ * single-finding files keep working untouched.
+ */
+
+function splitBlocks(text) {
+  return text.replace(/\r\n?/g, '\n').split(/\n[ \t]*-{3,}[ \t]*(?=\n|$)/);
+}
+
+/*
+ * A finding must open at least one section, so a leading block without one is
+ * the defaults block. Testing for the section rather than for the absence of a
+ * title means a stray "title:" in the defaults lands on its own clear error
+ * instead of being reported as a finding missing its severity.
+ */
+function hasSection(block) {
+  return /^[ \t]*#[ \t]*\S/m.test(block);
+}
+
+/* Reads a header-only block, validating keys but leaving values raw. */
+function parseDefaults(block) {
+  var out = {};
+  block.split('\n').forEach(function (line, index) {
+    if (line.trim() === '' || /^\s*\/\//.test(line)) return;
+    var kv = /^([A-Za-z_]+)\s*:\s*(.*)$/.exec(line);
+    if (!kv) {
+      throw ParseError('Defaults block, line ' + (index + 1) + ' is not "key: value": ' + line.trim());
+    }
+    var key = kv[1].toLowerCase();
+    if (KNOWN_KEYS.indexOf(key) === -1) {
+      throw ParseError('Defaults block: unknown key "' + kv[1] + '". Known keys: ' + KNOWN_KEYS.join(', '));
+    }
+    if (PER_FINDING_KEYS.indexOf(key) !== -1) {
+      throw ParseError(
+        '"' + key + '" cannot be a default — it belongs to a single finding. ' +
+          'Inheriting it silently would file findings against the wrong ' +
+          (key === 'assets' ? 'systems' : key === 'title' ? 'record' : 'person or unit') +
+          '. Put "' + key + ':" on each finding that needs it.'
+      );
+    }
+    out[key] = kv[2].trim();
+  });
+  return out;
+}
+
+/* Which header keys a finding block sets for itself. */
+function keysDefinedIn(block) {
+  var defined = {};
+  var lines = block.replace(/\r\n?/g, '\n').split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    if (/^[ \t]*#[ \t]*\S/.test(lines[i])) break; // header ends at the first section
+    var kv = /^([A-Za-z_]+)\s*:/.exec(lines[i]);
+    if (kv) defined[kv[1].toLowerCase()] = true;
+  }
+  return defined;
+}
+
+/* Defaults are applied textually, so there is only one parsing path. */
+function withDefaults(block, defaults) {
+  var defined = keysDefinedIn(block);
+  var extra = [];
+  Object.keys(defaults).forEach(function (key) {
+    if (!defined[key]) extra.push(key + ': ' + defaults[key]);
+  });
+  return extra.length ? extra.join('\n') + '\n' + block : block;
+}
+
+function parseBundle(text, options) {
+  if (typeof text !== 'string' || text.trim() === '') {
+    throw ParseError('The file is empty.');
+  }
+
+  var raw = splitBlocks(text);
+  // Remember that a separator was there even if what followed was blank,
+  // otherwise "defaults, separator, nothing" looks like a lone finding.
+  var hadSeparator = raw.length > 1;
+  var blocks = raw.filter(function (b) { return b.trim() !== ''; });
+  if (blocks.length === 0) throw ParseError('The file has no content.');
+
+  var defaults = {};
+  var first = 0;
+  if (hadSeparator && !hasSection(blocks[0])) {
+    defaults = parseDefaults(blocks[0]);
+    first = 1;
+  }
+
+  if (first >= blocks.length) {
+    throw ParseError('The file sets defaults but contains no findings.');
+  }
+
+  var findings = [];
+  for (var i = first; i < blocks.length; i++) {
+    var position = findings.length + 1;
+    try {
+      findings.push(parseFinding(withDefaults(blocks[i], defaults), options));
+    } catch (e) {
+      throw ParseError('Finding ' + position + ' of ' + (blocks.length - first) + ': ' + e.message);
+    }
+  }
+
+  var titles = {};
+  findings.forEach(function (f, index) {
+    var key = f.title.toLowerCase();
+    if (titles[key]) {
+      throw ParseError(
+        'Findings ' + titles[key] + ' and ' + (index + 1) + ' have the same title: ' + f.title
+      );
+    }
+    titles[key] = index + 1;
+  });
+
+  return { defaults: defaults, findings: findings };
+}
+
+/* ---------------------------------------------------------------- csv rows */
+
+/*
+ * One finding per row.
+ *
+ * Columns whose name matches a known key supply that field. Every other
+ * column becomes a description section, named after the column and kept in
+ * column order, so the spreadsheet's own layout decides the description —
+ * typically System, Issue, Impact, Measure.
+ */
+function parseFindingsCsv(text, csvReader, options) {
+  var reader = csvReader || (typeof window !== 'undefined' ? window.GrcCsv : null);
+  if (!reader) throw ParseError('The CSV reader is not available.');
+
+  var table = reader.parseCsvTable(text);
+
+  var keyColumns = {};
+  var sectionColumns = [];
+  table.header.forEach(function (name) {
+    // "Asset Search", "asset_search" and "assetsearch" are the same column.
+    var key = name.toLowerCase().replace(/[\s_-]+/g, '');
+    if (KNOWN_KEYS.indexOf(key) !== -1) keyColumns[name] = key;
+    else sectionColumns.push(name);
+  });
+
+  if (!sectionColumns.length) {
+    throw ParseError(
+      'No description columns. Add at least one column that is not ' +
+        KNOWN_KEYS.join('/') + ' — for example System, Issue, Impact, Measure.'
+    );
+  }
+
+  var findings = table.records.map(function (entry) {
+    var header = {};
+    Object.keys(keyColumns).forEach(function (column) {
+      var value = (entry.record[column] || '').trim();
+      if (value !== '') header[keyColumns[column]] = value;
+    });
+
+    var sections = [];
+    sectionColumns.forEach(function (column) {
+      var cell = entry.record[column];
+      if (cell === undefined || cell.trim() === '') return;
+      if (looksLikeHtml(cell)) {
+        sections.push({ name: column, html: sanitizeHtml(cell), paragraphs: [cell] });
+      } else {
+        sections.push({ name: column, lines: cell.replace(/\r\n?/g, '\n').split('\n') });
+      }
+    });
+
+    return buildFinding(header, sections, {
+      style: 'csv',
+      titlePrefix: (options || {}).titlePrefix,
+      where: 'Row ' + entry.rowNumber + ' ("' + (entry.record[findTitleColumn(keyColumns)] || '').slice(0, 40) + '")',
+    });
+  });
+
+  var titles = {};
+  findings.forEach(function (f, index) {
+    var key = f.title.toLowerCase();
+    if (titles[key]) {
+      throw ParseError(
+        'Rows ' + titles[key] + ' and ' + (index + 1) + ' have the same title: ' + f.title
+      );
+    }
+    titles[key] = index + 1;
+  });
+
+  return { defaults: {}, findings: findings, delimiter: table.delimiter, sectionColumns: sectionColumns };
+}
+
+function findTitleColumn(keyColumns) {
+  var found = '';
+  Object.keys(keyColumns).forEach(function (column) {
+    if (keyColumns[column] === 'title') found = column;
+  });
+  return found;
+}
+
+/* Picks the reader by shape so either format can be dropped on the tool. */
+function looksLikeCsv(text, filename) {
+  if (filename && /\.(csv|tsv)$/i.test(filename)) return true;
+  if (filename && /\.(txt|md)$/i.test(filename)) return false;
+  var firstLine = text.replace(/^﻿/, '').split(/\r?\n/)[0] || '';
+  return /(^|[,;\t])\s*title\s*($|[,;\t])/i.test(firstLine);
+}
+
+function parseAny(text, filename, csvReader, options) {
+  return looksLikeCsv(text, filename)
+    ? parseFindingsCsv(text, csvReader, options)
+    : parseBundle(text, options);
+}
+
+var api = {
+  parseFinding: parseFinding,
+  parseBundle: parseBundle,
+  parseFindingsCsv: parseFindingsCsv,
+  parseAny: parseAny,
+  looksLikeCsv: looksLikeCsv,
+  sectionsToHtml: sectionsToHtml,
+  escapeHtml: escapeHtml,
+  applyTitlePrefix: applyTitlePrefix,
+  splitSearches: splitSearches,
+  sanitizeHtml: sanitizeHtml,
+  looksLikeHtml: looksLikeHtml,
+  SEVERITIES: SEVERITIES,
+  HANDLINGS: HANDLINGS,
+  CATEGORIES: CATEGORIES,
+  CATEGORY_LABELS: CATEGORY_LABELS,
+  DEFAULT_CATEGORY: DEFAULT_CATEGORY,
+};
+
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+if (typeof window !== 'undefined') window.GrcFindingParser = api;
+
+/*
+ * Just enough zip to edit one file inside a .docx and hand the result back.
+ *
+ * A .docx is a zip. Annotating a report means changing word/document.xml and
+ * leaving the other thirty-odd parts exactly as they were — styles, numbering,
+ * relationships, images, the lot. So the untouched entries are copied across
+ * still compressed, byte for byte: nothing is decoded that does not have to
+ * be, which is both faster and impossible to corrupt.
+ *
+ * Deflate comes from the browser's own CompressionStream. Where that is
+ * missing the rewritten part is stored uncompressed instead, which is an
+ * ordinary zip entry that Word reads the same way.
+ *
+ * No zip64, no encryption, no multi-disk: Office files are far below those
+ * limits, and refusing is better than guessing.
+ */
+
+'use strict';
+
+var SIG_LOCAL = 0x04034b50;
+var SIG_CENTRAL = 0x02014b50;
+var SIG_EOCD = 0x06054b50;
+
+/* ------------------------------------------------------------------- crc32 */
+
+var CRC_TABLE = null;
+
+function crcTable() {
+  if (CRC_TABLE) return CRC_TABLE;
+  var table = new Int32Array(256);
+  for (var n = 0; n < 256; n++) {
+    var c = n;
+    for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c;
+  }
+  CRC_TABLE = table;
+  return table;
+}
+
+function crc32(bytes) {
+  var table = crcTable();
+  var c = -1;
+  for (var i = 0; i < bytes.length; i++) c = table[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ -1) >>> 0;
+}
+
+/* ------------------------------------------------------------------ reading */
+
+/*
+ * Walks the central directory, which is the only authority on what is in a
+ * zip: the local headers may say the sizes are in a trailing descriptor.
+ */
+function listEntries(bytes) {
+  var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+  var eocd = -1;
+  for (var i = bytes.length - 22; i >= 0 && i > bytes.length - 66000; i--) {
+    if (dv.getUint32(i, true) === SIG_EOCD) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('Not a zip file (no end-of-directory record).');
+
+  var count = dv.getUint16(eocd + 10, true);
+  var offset = dv.getUint32(eocd + 16, true);
+  if (count === 0xffff || offset === 0xffffffff) {
+    throw new Error('This file uses zip64, which this tool does not read.');
+  }
+
+  var dec = new TextDecoder();
+  var entries = [];
+
+  for (var n = 0; n < count; n++) {
+    if (dv.getUint32(offset, true) !== SIG_CENTRAL) break;
+
+    var flags = dv.getUint16(offset + 8, true);
+    var method = dv.getUint16(offset + 10, true);
+    var time = dv.getUint16(offset + 12, true);
+    var date = dv.getUint16(offset + 14, true);
+    var crc = dv.getUint32(offset + 16, true);
+    var compSize = dv.getUint32(offset + 20, true);
+    var fullSize = dv.getUint32(offset + 24, true);
+    var nameLen = dv.getUint16(offset + 28, true);
+    var extraLen = dv.getUint16(offset + 30, true);
+    var commentLen = dv.getUint16(offset + 32, true);
+    var attrs = dv.getUint32(offset + 38, true);
+    var localOff = dv.getUint32(offset + 42, true);
+    var name = dec.decode(bytes.subarray(offset + 46, offset + 46 + nameLen));
+
+    if (flags & 0x1) throw new Error('The file ' + name + ' inside the archive is encrypted.');
+    if (dv.getUint32(localOff, true) !== SIG_LOCAL) {
+      throw new Error('The archive points at a broken header for ' + name + '.');
+    }
+
+    var lnLen = dv.getUint16(localOff + 26, true);
+    var leLen = dv.getUint16(localOff + 28, true);
+    var start = localOff + 30 + lnLen + leLen;
+
+    entries.push({
+      name: name,
+      method: method,
+      time: time,
+      date: date,
+      crc: crc,
+      size: fullSize,
+      attrs: attrs,
+      // the bytes as stored, still compressed
+      compressed: bytes.subarray(start, start + compSize),
+      // bit 11: the name is UTF-8; the rest of the flags describe the data and
+      // are rebuilt rather than carried over
+      utf8Name: (flags & 0x800) !== 0,
+    });
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+
+  if (!entries.length) throw new Error('The archive lists no files.');
+  return entries;
+}
+
+function findEntry(entries, name) {
+  for (var i = 0; i < entries.length; i++) {
+    if (entries[i].name === name) return entries[i];
+  }
+  return null;
+}
+
+function inflate(entry) {
+  if (entry.method === 0) return Promise.resolve(entry.compressed);
+  if (entry.method !== 8) {
+    return Promise.reject(new Error('Unsupported compression in ' + entry.name + '.'));
+  }
+  if (typeof DecompressionStream === 'undefined') {
+    return Promise.reject(new Error('This browser cannot decompress zip entries.'));
+  }
+  var stream = new Blob([entry.compressed]).stream()
+    .pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Response(stream).arrayBuffer().then(function (buf) { return new Uint8Array(buf); });
+}
+
+function readText(entries, name) {
+  var entry = findEntry(entries, name);
+  if (!entry) {
+    throw new Error('The file has no ' + name + ' inside it. Is it really a Word document?');
+  }
+  return inflate(entry).then(function (bytes) { return new TextDecoder().decode(bytes); });
+}
+
+/* ------------------------------------------------------------------ writing */
+
+function deflateRaw(bytes) {
+  if (typeof CompressionStream === 'undefined') return Promise.resolve(null);
+  var stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  return new Response(stream).arrayBuffer()
+    .then(function (buf) { return new Uint8Array(buf); })
+    .catch(function () { return null; });
+}
+
+/*
+ * Turns replacement text into an entry that can go straight into a new zip,
+ * keeping the original's name and timestamp.
+ */
+function replacedEntry(entry, text) {
+  var raw = new TextEncoder().encode(text);
+  return deflateRaw(raw).then(function (packed) {
+    var useDeflate = packed && packed.length < raw.length;
+    return {
+      name: entry.name,
+      method: useDeflate ? 8 : 0,
+      time: entry.time,
+      date: entry.date,
+      crc: crc32(raw),
+      size: raw.length,
+      attrs: entry.attrs,
+      compressed: useDeflate ? packed : raw,
+      utf8Name: entry.utf8Name,
+    };
+  });
+}
+
+function withEntry(entries, replacement) {
+  return withEntries(entries, [replacement]);
+}
+
+/* Several parts at once: a hyperlink changes the document and its relationships. */
+function withEntries(entries, replacements) {
+  var byName = {};
+  replacements.forEach(function (r) { byName[r.name] = r; });
+  return entries.map(function (e) { return byName[e.name] || e; });
+}
+
+function writeZip(entries) {
+  var enc = new TextEncoder();
+  var names = entries.map(function (e) { return enc.encode(e.name); });
+
+  var size = 0;
+  entries.forEach(function (e, i) {
+    size += 30 + names[i].length + e.compressed.length;  // local header + data
+    size += 46 + names[i].length;                        // central directory
+  });
+  size += 22;                                            // end of directory
+
+  var out = new Uint8Array(size);
+  var dv = new DataView(out.buffer);
+  var at = 0;
+  var offsets = [];
+
+  entries.forEach(function (e, i) {
+    offsets.push(at);
+    var flags = e.utf8Name ? 0x800 : 0;
+    dv.setUint32(at, SIG_LOCAL, true);
+    dv.setUint16(at + 4, 20, true);              // version needed
+    dv.setUint16(at + 6, flags, true);
+    dv.setUint16(at + 8, e.method, true);
+    dv.setUint16(at + 10, e.time, true);
+    dv.setUint16(at + 12, e.date, true);
+    dv.setUint32(at + 14, e.crc, true);
+    dv.setUint32(at + 18, e.compressed.length, true);
+    dv.setUint32(at + 22, e.size, true);
+    dv.setUint16(at + 26, names[i].length, true);
+    dv.setUint16(at + 28, 0, true);              // no extra field
+    at += 30;
+    out.set(names[i], at);
+    at += names[i].length;
+    out.set(e.compressed, at);
+    at += e.compressed.length;
+  });
+
+  var cdStart = at;
+  entries.forEach(function (e, i) {
+    var flags = e.utf8Name ? 0x800 : 0;
+    dv.setUint32(at, SIG_CENTRAL, true);
+    dv.setUint16(at + 4, 20, true);              // version made by
+    dv.setUint16(at + 6, 20, true);              // version needed
+    dv.setUint16(at + 8, flags, true);
+    dv.setUint16(at + 10, e.method, true);
+    dv.setUint16(at + 12, e.time, true);
+    dv.setUint16(at + 14, e.date, true);
+    dv.setUint32(at + 16, e.crc, true);
+    dv.setUint32(at + 20, e.compressed.length, true);
+    dv.setUint32(at + 24, e.size, true);
+    dv.setUint16(at + 28, names[i].length, true);
+    dv.setUint16(at + 30, 0, true);              // extra
+    dv.setUint16(at + 32, 0, true);              // comment
+    dv.setUint16(at + 34, 0, true);              // disk
+    dv.setUint16(at + 36, 0, true);              // internal attributes
+    dv.setUint32(at + 38, e.attrs, true);
+    dv.setUint32(at + 42, offsets[i], true);
+    at += 46;
+    out.set(names[i], at);
+    at += names[i].length;
+  });
+
+  dv.setUint32(at, SIG_EOCD, true);
+  dv.setUint16(at + 4, 0, true);                 // this disk
+  dv.setUint16(at + 6, 0, true);                 // disk with the directory
+  dv.setUint16(at + 8, entries.length, true);
+  dv.setUint16(at + 10, entries.length, true);
+  dv.setUint32(at + 12, at - cdStart, true);
+  dv.setUint32(at + 16, cdStart, true);
+  dv.setUint16(at + 20, 0, true);                // no archive comment
+
+  return out;
+}
+
+var api = {
+  crc32: crc32,
+  listEntries: listEntries,
+  findEntry: findEntry,
+  inflate: inflate,
+  readText: readText,
+  replacedEntry: replacedEntry,
+  withEntry: withEntry,
+  withEntries: withEntries,
+  writeZip: writeZip,
+};
+
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+if (typeof window !== 'undefined') window.GrcZip = api;
+
+/*
+ * Writes the GRC issue number back into the report.
+ *
+ * Once the drafts exist, the GRC-Tool has given each one a number ("F12345")
+ * and the report has to cite it. The importer downloads a title-to-number
+ * mapping; this puts a line at the end of each finding's Measures cell:
+ *
+ *   <blank line, Normal>
+ *   GRC-Feststellung: F12345          <- the report's note style
+ *
+ * It works on the live w:tc elements the reader hands back, so the rest of the
+ * document is not touched at all: the same paragraphs, runs, numbering and
+ * styles come back out, with two paragraphs appended inside one cell.
+ *
+ * Running it twice does not stack lines. An existing GRC-Feststellung line is
+ * rewritten in place, which is what a re-import after a correction needs.
+ *
+ * A finding filed in an earlier audit is not in the mapping, but its row
+ * already cites the issue, typed by the auditor as "GRC-Feststellung: F12345".
+ * That line is rebuilt the same way, so it is a link like the new ones.
+ */
+
+'use strict';
+
+var W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+/* r:id on a w:hyperlink lives in the officeDocument namespace ... */
+var R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+/* ... while the .rels file itself is in the package one. They are not the same. */
+var PKG_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
+var HYPERLINK_TYPE = R_NS + '/hyperlink';
+var XMLNS = 'http://www.w3.org/2000/xmlns/';
+
+/* The line this writes, and the thing it recognises on a second run. */
+var MARKER_PREFIX = 'GRC-Feststellung:';
+
+/* Style names a report is likely to call its note style, best first. */
+/*
+ * Style names a report is likely to call its note style, best first. The
+ * template these reports use calls it "NoteHinweis", which is why that is the
+ * first thing looked for; the rest are the names other templates use.
+ */
+var NOTE_STYLE_NAMES = [
+  'NoteHinweis', 'Note/Hinweis', 'Note Hinweis',
+  'Note', 'Hinweis', 'Anmerkung', 'Notiz', 'Comment', 'Kommentar',
+];
+var NORMAL_STYLE_NAMES = ['Normal', 'Standard', 'Default'];
+
+function nsKids(node, name) {
+  var out = [];
+  var children = node.childNodes;
+  for (var i = 0; i < children.length; i++) {
+    var c = children[i];
+    if (c.nodeType === 1 && c.namespaceURI === W_NS && c.localName === name) out.push(c);
+  }
+  return out;
+}
+
+function attr(node, name) {
+  return node.getAttributeNS(W_NS, name) || node.getAttribute('w:' + name) || '';
+}
+
+/* --------------------------------------------------------- relationships */
+
+/*
+ * A hyperlink in Word is two things in two files: a w:hyperlink in the
+ * document that carries an r:id, and a relationship of that id in
+ * word/_rels/document.xml.rels giving the actual address. Writing one without
+ * the other leaves a document Word refuses to open, so they are made together.
+ */
+function relationships(relsDoc) {
+  var root = relsDoc && relsDoc.documentElement;
+  var byTarget = {};
+  var used = {};
+  var highest = 0;
+  var added = 0;
+
+  if (root) {
+    var all = root.getElementsByTagNameNS(PKG_NS, 'Relationship');
+    for (var i = 0; i < all.length; i++) {
+      var id = all[i].getAttribute('Id') || '';
+      used[id] = true;
+      var n = /^rId(\d+)$/.exec(id);
+      if (n && Number(n[1]) > highest) highest = Number(n[1]);
+      if (all[i].getAttribute('Type') === HYPERLINK_TYPE &&
+          all[i].getAttribute('TargetMode') === 'External') {
+        byTarget[all[i].getAttribute('Target') || ''] = id;
+      }
+    }
+  }
+
+  return {
+    ok: !!root,
+    added: function () { return added; },
+    /* The id for this address, reusing one the document already has. */
+    forUrl: function (url) {
+      if (!root) return null;
+      if (byTarget[url]) return byTarget[url];
+      do {
+        highest++;
+      } while (used['rId' + highest]);
+      var id = 'rId' + highest;
+      var el = relsDoc.createElementNS(PKG_NS, 'Relationship');
+      el.setAttribute('Id', id);
+      el.setAttribute('Type', HYPERLINK_TYPE);
+      el.setAttribute('Target', url);
+      el.setAttribute('TargetMode', 'External');
+      root.appendChild(el);
+      used[id] = true;
+      byTarget[url] = id;
+      added++;
+      return id;
+    },
+  };
+}
+
+/*
+ * The document has to declare the namespace its r:id attributes are in. Word's
+ * own files always do; one written by something else may not.
+ */
+function ensureRelationshipNamespace(doc) {
+  var root = doc.documentElement;
+  if (root.getAttribute('xmlns:r')) return;
+  root.setAttributeNS(XMLNS, 'xmlns:r', R_NS);
+}
+
+/* ------------------------------------------------------------------ styles */
+
+/*
+ * Every paragraph style the report defines, as id plus the name Word shows in
+ * its style list. Both matter: the id is what a paragraph references, the name
+ * is what a person recognises, and in a German document they differ
+ * (styleId "Standard", name "Standard"; or styleId "Standard", name "Normal").
+ */
+function listStyles(stylesDoc) {
+  var out = [];
+  if (!stylesDoc) return out;
+  var styles = stylesDoc.getElementsByTagNameNS(W_NS, 'style');
+  for (var i = 0; i < styles.length; i++) {
+    var s = styles[i];
+    if (attr(s, 'type') !== 'paragraph') continue;
+    var nameEl = nsKids(s, 'name')[0];
+    out.push({
+      styleId: attr(s, 'styleId'),
+      name: nameEl ? attr(nameEl, 'val') : '',
+      isDefault: attr(s, 'default') === '1',
+    });
+  }
+  return out;
+}
+
+/*
+ * Resolves one of several candidate style names to the id a paragraph has to
+ * reference. Matches the name first, then the id, so a document that localises
+ * one but not the other still resolves.
+ */
+/*
+ * Word shows the name and the document references the id, and a template may
+ * differ in either, so both are tried. A second pass ignores case, spaces and
+ * punctuation, so "Note/Hinweis", "Note Hinweis" and "notehinweis" all land on
+ * the same style.
+ *
+ * Only whole names are compared. Matching on a part of one would make "Note"
+ * find Word's own "Footnote Text" or "Endnote Text", which is worse than
+ * finding nothing: the picker is right there to correct a miss, but a line
+ * silently formatted as a footnote would go out in the report.
+ */
+function squash(text) {
+  return String(text == null ? '' : text).toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function pickStyle(styles, candidates) {
+  var passes = [
+    function (value, wanted) { return (value || '').toLowerCase() === wanted.toLowerCase(); },
+    function (value, wanted) { return squash(value) === squash(wanted); },
+  ];
+
+  for (var p = 0; p < passes.length; p++) {
+    for (var w = 0; w < candidates.length; w++) {
+      for (var i = 0; i < styles.length; i++) {
+        if (passes[p](styles[i].name, candidates[w])) return styles[i].styleId;
+      }
+      for (var j = 0; j < styles.length; j++) {
+        if (passes[p](styles[j].styleId, candidates[w])) return styles[j].styleId;
+      }
+    }
+  }
+  return null;
+}
+
+function defaultStyle(styles) {
+  for (var i = 0; i < styles.length; i++) {
+    if (styles[i].isDefault) return styles[i].styleId;
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------- the mapping */
+
+/*
+ * Titles are matched on their text, not on an id, so the comparison ignores
+ * what the two sides disagree about: spacing, case, and the project prefix the
+ * GRC title carries but the report's heading does not.
+ */
+function normalizeTitle(title) {
+  return String(title == null ? '' : title).replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function withoutPrefix(title) {
+  return normalizeTitle(String(title == null ? '' : title).replace(/^\s*\([^)]*\)\s*/, ''));
+}
+
+/*
+ * Builds the lookup. A row may carry the prefixed title, the raw one or both,
+ * and every form of each is indexed, so the report side only has to ask once.
+ */
+function indexMapping(rows) {
+  /*
+   * Two indexes, because an exact title has to outrank a prefix-stripped one.
+   * A report heading "Log Files Readable" matching a mapping row titled
+   * exactly that is certain; matching "(RT-TWO) Log Files Readable" with the
+   * prefix taken off is a fallback, and must not win over the certain one.
+   */
+  var exact = { index: {}, clash: {} };
+  var bare = { index: {}, clash: {} };
+  var order = [];
+
+  function put(into, key, entry) {
+    if (!key) return;
+    if (!into.index[key]) into.index[key] = entry;
+    else if (into.index[key] !== entry) into.clash[key] = true;
+  }
+
+  rows.forEach(function (row, i) {
+    var id = String(row.grcId == null ? '' : row.grcId).trim();
+    if (!id) return;
+    var entry = { id: id, row: row, position: i, used: false };
+    order.push(entry);
+    [row.title, row.rawTitle].forEach(function (title) {
+      if (!title) return;
+      put(exact, normalizeTitle(title), entry);
+      put(bare, withoutPrefix(title), entry);
+    });
+  });
+
+  return { exact: exact, bare: bare, entries: order };
+}
+
+/*
+ * Returns the entry, or why there is none: "none" when no row carries the
+ * title, "ambiguous" when more than one does and nothing tells them apart.
+ */
+function lookup(mapping, title) {
+  var exactKey = normalizeTitle(title);
+  if (mapping.exact.clash[exactKey]) return { entry: null, why: 'ambiguous' };
+  if (mapping.exact.index[exactKey]) return { entry: mapping.exact.index[exactKey], why: null };
+
+  var bareKey = withoutPrefix(title);
+  if (mapping.bare.clash[bareKey]) return { entry: null, why: 'ambiguous' };
+  if (mapping.bare.index[bareKey]) return { entry: mapping.bare.index[bareKey], why: null };
+
+  return { entry: null, why: 'none' };
+}
+
+/*
+ * An issue's number has two forms. The GRC-Tool shows it as "F12345", and that
+ * is what the report cites; it links to the issue by the bare 12345.
+ */
+
+/* The bare number, which the link is built from. */
+function issueNumber(row) {
+  var internal = String(row.internalId == null ? '' : row.internalId).trim();
+  if (internal) return internal;
+  var id = String(row.grcId == null ? '' : row.grcId).trim();
+  var bare = /^[A-Za-z]*(\d+)$/.exec(id);
+  return bare ? bare[1] : id;
+}
+
+/* A bare number as the report writes it: 12345 -> F12345. */
+function citedAs(number) {
+  return /^\d+$/.test(String(number)) ? 'F' + number : String(number);
+}
+
+/* What the report shows: the number as the GRC-Tool displays it, with its F. */
+function displayNumber(row) {
+  var id = String(row.grcId == null ? '' : row.grcId).trim();
+  var digits = /^F?\s*(\d+)$/i.exec(id);
+  if (digits) return 'F' + digits[1];
+  return id || citedAs(issueNumber(row));
+}
+
+/*
+ * Where that number points. The importer writes the whole address into the
+ * mapping, because it is the only part of the chain that knows which
+ * installation the issues are on. A mapping downloaded before that existed has
+ * no address, so a base can be given instead.
+ */
+function issueUrl(row, number, baseUrl) {
+  var written = String(row.url == null ? '' : row.url).trim();
+  if (written) return written;
+
+  var base = String(baseUrl == null ? '' : baseUrl).trim().replace(/\/+$/, '');
+  if (!base || !/^\d+$/.test(String(number))) return null;
+  return base + '/action/issue/edit.xhtml?identifier=' + number;
+}
+
+/* -------------------------------------------------------- writing the cell */
+
+function paragraphText(p) {
+  var text = '';
+  var runs = p.getElementsByTagNameNS(W_NS, 't');
+  for (var i = 0; i < runs.length; i++) text += runs[i].textContent;
+  return text;
+}
+
+function makeElement(doc, name) {
+  return doc.createElementNS(W_NS, 'w:' + name);
+}
+
+/*
+ * One run of text.
+ *
+ * `bold` is passed either way rather than left out, because the note style may
+ * itself be bold: "normal" then has to say so with <w:b w:val="0"/> instead of
+ * being silent and inheriting it. bCs is the complex-script twin, which is
+ * what Word writes beside every w:b.
+ */
+function makeRun(doc, text, bold) {
+  var r = makeElement(doc, 'r');
+  if (bold !== undefined) {
+    var rPr = makeElement(doc, 'rPr');
+    ['b', 'bCs'].forEach(function (name) {
+      var el = makeElement(doc, name);
+      if (!bold) el.setAttributeNS(W_NS, 'w:val', '0');
+      rPr.appendChild(el);
+    });
+    r.appendChild(rPr);
+  }
+  var t = makeElement(doc, 't');
+  // keeps Word from trimming, which it does without this
+  t.setAttribute('xml:space', 'preserve');
+  t.textContent = text;
+  r.appendChild(t);
+  return r;
+}
+
+/* <w:p><w:pPr><w:pStyle w:val="..."/></w:pPr>...</w:p> */
+function makeParagraph(doc, styleId, runs) {
+  var p = makeElement(doc, 'p');
+  if (styleId) {
+    var pPr = makeElement(doc, 'pPr');
+    var pStyle = makeElement(doc, 'pStyle');
+    pStyle.setAttributeNS(W_NS, 'w:val', styleId);
+    pPr.appendChild(pStyle);
+    p.appendChild(pPr);
+  }
+  (runs || []).forEach(function (r) { p.appendChild(r); });
+  return p;
+}
+
+/*
+ * The line itself: the label in bold, the number in normal weight, as two runs
+ * of one paragraph.
+ *
+ *   <w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:t>GRC-Feststellung:</w:t></w:r>
+ *   <w:r><w:rPr><w:b w:val="0"/>…</w:rPr><w:t xml:space="preserve"> F12345</w:t></w:r>
+ *
+ * The space belongs to the number's run, so the bold text ends at the colon.
+ */
+/*
+ * The number as a link, in the report's own text colour with an underline to
+ * show it is one. Word's Hyperlink character style would paint it blue, so it
+ * is deliberately not applied: the colour is set to automatic and the
+ * underline set by hand.
+ */
+function makeLinkRun(doc, text) {
+  var r = makeElement(doc, 'r');
+  var rPr = makeElement(doc, 'rPr');
+
+  ['b', 'bCs'].forEach(function (name) {
+    var off = makeElement(doc, name);
+    off.setAttributeNS(W_NS, 'w:val', '0');
+    rPr.appendChild(off);
+  });
+  var colour = makeElement(doc, 'color');
+  colour.setAttributeNS(W_NS, 'w:val', 'auto');
+  rPr.appendChild(colour);
+  var underline = makeElement(doc, 'u');
+  underline.setAttributeNS(W_NS, 'w:val', 'single');
+  rPr.appendChild(underline);
+
+  r.appendChild(rPr);
+  var t = makeElement(doc, 't');
+  t.setAttribute('xml:space', 'preserve');
+  t.textContent = text;
+  r.appendChild(t);
+  return r;
+}
+
+/*
+ * The line: the label in bold, then the issue number. Where the mapping knows
+ * the address of the issue the number becomes a link to it; where it does not,
+ * the same number is written as plain text rather than a link to nowhere.
+ *
+ *   GRC-Feststellung: F12345
+ *   ^^^^^^^^^^^^^^^^^ bold   ^^^^^^ underlined, in the normal colour, a link
+ */
+function markerRuns(doc, number, link) {
+  var parts = [makeRun(doc, MARKER_PREFIX, true), makeRun(doc, ' ', false)];
+
+  if (!link || !link.id) {
+    parts.push(makeRun(doc, String(number), false));
+    return parts;
+  }
+
+  var hyperlink = makeElement(doc, 'hyperlink');
+  hyperlink.setAttributeNS(R_NS, 'r:id', link.id);
+  if (link.tooltip) hyperlink.setAttributeNS(W_NS, 'w:tooltip', link.tooltip);
+  hyperlink.appendChild(makeLinkRun(doc, String(number)));
+  parts.push(hyperlink);
+  return parts;
+}
+
+function setParagraphStyle(doc, p, styleId) {
+  if (!styleId) return;
+  var pPr = nsKids(p, 'pPr')[0];
+  if (!pPr) {
+    pPr = makeElement(doc, 'pPr');
+    p.insertBefore(pPr, p.firstChild);
+  }
+  var pStyle = nsKids(pPr, 'pStyle')[0];
+  if (!pStyle) {
+    pStyle = makeElement(doc, 'pStyle');
+    pPr.insertBefore(pStyle, pPr.firstChild);
+  }
+  pStyle.setAttributeNS(W_NS, 'w:val', styleId);
+}
+
+/* Replaces a paragraph's content, so a rewritten line is built like a new one. */
+function setParagraphRuns(doc, p, runs) {
+  nsKids(p, 'r').concat(nsKids(p, 'hyperlink')).forEach(function (r) { p.removeChild(r); });
+  runs.forEach(function (r) { p.appendChild(r); });
+}
+
+/*
+ * Whether a line is already written the way markerRuns writes one: the label
+ * bold, the number not. A report annotated by an earlier version carries the
+ * whole line in one plain run, which is worth rewriting rather than reporting
+ * as already correct.
+ */
+function isFormatted(p, wantLink) {
+  var runs = nsKids(p, 'r');
+  var links = nsKids(p, 'hyperlink');
+  if (runs.length !== (wantLink ? 2 : 3) || links.length !== (wantLink ? 1 : 0)) return false;
+  var rPr = nsKids(runs[0], 'rPr')[0];
+  if (!rPr) return false;
+  var b = nsKids(rPr, 'b')[0];
+  return !!b && (b.getAttributeNS(W_NS, 'val') || b.getAttribute('w:val') || '') !== '0';
+}
+
+/*
+ * Puts the line in one Measures cell. Returns what it did, so the page can
+ * say how many cells were written rather than claiming success.
+ */
+function annotateCell(doc, tc, number, link, styles, docx) {
+  var line = MARKER_PREFIX + ' ' + number;
+  var paragraphs = nsKids(tc, 'p');
+  var wantLink = !!(link && link.id);
+
+  for (var i = 0; i < paragraphs.length; i++) {
+    var text = paragraphText(paragraphs[i]).replace(/\s+/g, ' ').trim();
+    /*
+     * Any spelling of the line counts, typed or written by this, with a
+     * number or with the template's "F[xxxx]" placeholder: each is replaced
+     * in place, never followed by a second line.
+     */
+    if (!docx.grcReference(text)) continue;
+    // already carries a line: rewrite it rather than adding a second
+    if (text === line && isFormatted(paragraphs[i], wantLink)) {
+      setParagraphStyle(doc, paragraphs[i], styles.note);
+      return 'unchanged';
+    }
+    // the number moved, or an older version wrote it without the link
+    setParagraphRuns(doc, paragraphs[i], markerRuns(doc, number, link));
+    setParagraphStyle(doc, paragraphs[i], styles.note);
+    return 'updated';
+  }
+
+  /*
+   * A blank line separates the note from the measures above it, but only where
+   * there is something to separate it from and nothing already doing the job.
+   * A cell that ends on an empty paragraph -- which many do, from the writing
+   * -- gets the note straight after it rather than a second empty line.
+   *
+   * "Empty" means the paragraph renders as a blank line: no text, or only
+   * spaces, or only a break. A paragraph that has text is never treated as
+   * one, however short.
+   */
+  var hasText = paragraphs.some(function (p) { return paragraphText(p).trim() !== ''; });
+  var last = paragraphs[paragraphs.length - 1];
+  var endsBlank = !!last && paragraphText(last).trim() === '';
+  if (hasText && !endsBlank) tc.appendChild(makeParagraph(doc, styles.normal, []));
+  tc.appendChild(makeParagraph(doc, styles.note, markerRuns(doc, number, link)));
+  return 'added';
+}
+
+/* ------------------------------------------- issues filed in an earlier audit */
+
+/*
+ * A finding the mapping does not list may still cite an issue: one filed in an
+ * earlier audit, which the converter therefore left out of the CSV. Auditors
+ * type that line by hand -- "GRC-Feststellung: F12345" -- and do not link it.
+ *
+ * The Measures cell is where the line belongs, so it is looked in first; the
+ * rest of the row after it, because a typed line is not always where it belongs.
+ */
+function findCited(cells, measuresAt, docx) {
+  var order = [measuresAt];
+  for (var i = 0; i < cells.length; i++) if (i !== measuresAt) order.push(i);
+  for (var k = 0; k < order.length; k++) {
+    var found = docx.grcReferencesIn(cells[order[k]]).filter(function (f) {
+      return f.ref.numbers.length > 0;
+    })[0];
+    if (found) return found;
+  }
+  return null;
+}
+
+/* Whether the row carries the template's "GRC-Feststellung: F[xxxx]". */
+function hasPlaceholder(cells, docx) {
+  return cells.some(function (tc) { return docx.grcReferencesIn(tc).length > 0; });
+}
+
+/*
+ * Where an issue the mapping does not list lives. The report has only its
+ * number, but that is enough: the GRC-Tool links an issue by the number it
+ * displays (F12345 opens at edit.xhtml?identifier=12345, and the captured save
+ * in fixtures/ok_save_response.xml carries both). So the address is one of the
+ * mapping's own with the number swapped in, or, with no mapping address, one
+ * built from the address field.
+ */
+function addressMaker(rows, baseUrl) {
+  var template = null;
+  for (var i = 0; i < rows.length && !template; i++) {
+    var url = String(rows[i].url == null ? '' : rows[i].url).trim();
+    if (/[?&]identifier=\d+/.test(url)) template = url;
+  }
+  return function (number) {
+    if (!/^\d+$/.test(String(number))) return null;
+    if (template) return template.replace(/([?&]identifier=)\d+/, '$1' + number);
+    return issueUrl({}, number, baseUrl);
+  };
+}
+
+/*
+ * Rebuilds a cited line the way annotateCell writes one -- bold label, the
+ * number with its F, linked -- where that loses nothing. A line naming two issues, or
+ * carrying words beside the number, is left exactly as the auditor wrote it,
+ * and the result says why.
+ */
+function relinkCited(doc, found, address, rels, styles) {
+  var ref = found.ref;
+  if (ref.numbers.length !== 1) {
+    return { action: 'left', why: 'it names ' + ref.numbers.length + ' issues' };
+  }
+  if (!ref.numbersOnly) {
+    return { action: 'left', why: 'the line holds more than the number' };
+  }
+  if (!address) return { action: 'left', why: 'no address', noAddress: true };
+  var id = rels.forUrl(address);
+  if (!id) return { action: 'left', why: 'the report has no relationships part' };
+
+  // typed as "F12345" or "12345", it is written as F12345
+  var shown = citedAs(ref.numbers[0]);
+  var p = found.paragraph;
+  var text = paragraphText(p).replace(/\s+/g, ' ').trim();
+  if (text === MARKER_PREFIX + ' ' + shown && isFormatted(p, true)) {
+    setParagraphStyle(doc, p, styles.note);
+    return { action: 'unchanged' };
+  }
+  setParagraphRuns(doc, p, markerRuns(doc, shown, { id: id, tooltip: address }));
+  setParagraphStyle(doc, p, styles.note);
+  return { action: 'linked' };
+}
+
+/* ---------------------------------------------------------------- the pass */
+
+/*
+ * A table is worth looking at when it has the two columns this needs: the
+ * finding, whose bold first line is the title, and the Measures cell the line
+ * goes into. Rows whose title is not in the mapping are left alone, so a table
+ * that only looks like a findings table costs nothing.
+ */
+function isAnnotatableTable(header, convert) {
+  return convert.headerIndex(header, 'Finding') !== -1 &&
+    convert.headerIndex(header, 'Measures') !== -1;
+}
+
+function annotate(doc, mappingRows, deps, options) {
+  var docx = deps.docx;
+  var convert = deps.convert;
+  var opts = options || {};
+  var styles = {
+    note: opts.noteStyle || null,
+    normal: opts.normalStyle || null,
+  };
+
+  var mapping = indexMapping(mappingRows);
+  var rels = relationships(opts.relsDoc);
+  if (opts.relsDoc) ensureRelationshipNamespace(doc);
+  var addressOf = addressMaker(mappingRows, opts.baseUrl);
+
+  var result = {
+    rows: [],
+    tablesSeen: 0,
+    tablesUsed: 0,
+    added: 0,
+    updated: 0,
+    unchanged: 0,
+    linked: 0,
+    unlinked: 0,
+    // numbers already in the report, for issues filed in an earlier audit
+    existing: [],
+    relinked: 0,
+    // where the report cited one number and the mapping wrote another
+    replaced: [],
+    unmatched: [],
+    unused: [],
+    warnings: [],
+  };
+
+  var tables = docx.extractTables(doc);
+  result.tablesSeen = tables.length;
+
+  tables.forEach(function (table, ti) {
+    if (!isAnnotatableTable(table.header, convert)) return;
+    result.tablesUsed++;
+
+    var findingAt = convert.headerIndex(table.header, 'Finding');
+    var measuresAt = convert.headerIndex(table.header, 'Measures');
+
+    table.rows.forEach(function (cells, ri) {
+      var where = 'table ' + (ti + 1) + ', row ' + (ri + 1);
+      if (findingAt >= cells.length || measuresAt >= cells.length) return;
+
+      var split = docx.splitTitleAndBody(cells[findingAt]);
+      var title = split.title || docx.cellToText(cells[findingAt]).split('\n')[0];
+      title = String(title).replace(/\s+/g, ' ').trim();
+
+      var hit = title ? lookup(mapping, title) : { entry: null, why: 'none' };
+      if (!hit.entry) {
+        var cited = findCited(cells, measuresAt, docx);
+        if (cited) {
+          var citedAt = cited.ref.numbers.length === 1 ? addressOf(cited.ref.numbers[0]) : null;
+          var done = relinkCited(doc, cited, citedAt, rels, styles);
+          if (done.action === 'linked') {
+            result.relinked++;
+            result.linked++;
+          }
+          result.existing.push({
+            where: where, title: title || '(no title)', numbers: cited.ref.numbers,
+            action: done.action, why: done.why || '', noAddress: !!done.noAddress,
+            url: done.action === 'left' ? null : citedAt,
+          });
+          return;
+        }
+        if (title) {
+          result.unmatched.push({
+            where: where, title: title, ambiguous: hit.why === 'ambiguous',
+            placeholder: hasPlaceholder(cells, docx),
+          });
+        }
+        return;
+      }
+      hit.entry.used = true;
+
+      // the line shows F12345; the link and the comparisons use the bare 12345
+      var shown = displayNumber(hit.entry.row);
+      var number = issueNumber(hit.entry.row);
+      var address = issueUrl(hit.entry.row, number, opts.baseUrl);
+      var link = address ? { id: rels.forUrl(address), tooltip: address } : null;
+      if (link && link.id) result.linked++;
+      else result.unlinked++;
+
+      // a different number already there is overwritten, but not silently
+      var there = docx.grcReferencesIn(cells[measuresAt])[0];
+      var was = there ? there.ref.numbers : [];
+      if (was.length && !(was.length === 1 && was[0] === String(number))) {
+        result.replaced.push({ where: where, title: title, was: was, now: shown });
+      }
+
+      var what = annotateCell(doc, cells[measuresAt], shown, link, styles, docx);
+      result[what]++;
+      result.rows.push({
+        where: where, title: title, number: shown, grcId: hit.entry.id,
+        url: link && link.id ? address : null, action: what,
+      });
+    });
+  });
+
+  mapping.entries.forEach(function (entry) {
+    if (!entry.used) result.unused.push({ title: entry.row.title || entry.row.rawTitle, id: entry.id });
+  });
+
+  if (!result.tablesUsed) {
+    result.warnings.push(
+      'No table has both a "Finding" and a "Measures" column, so nothing was annotated. ' +
+        'This reads the report\'s own finding tables; check the column headings.'
+    );
+  }
+  var clashes = Object.keys(mapping.exact.clash).concat(Object.keys(mapping.bare.clash));
+  if (clashes.length) {
+    result.warnings.push(
+      clashes.length + ' title(s) appear in the mapping under more than one project prefix, so ' +
+        'they cannot be matched by title alone and were skipped. Download a mapping for one ' +
+        'project at a time, or clear it between projects.'
+    );
+  }
+  if (result.unlinked) {
+    result.warnings.push(
+      result.unlinked + ' number(s) were written as plain text, with no link. The mapping ' +
+        'carries no address for them: download it again from the importer, which knows ' +
+        'which installation the issues are on, or give the address here.'
+    );
+  }
+  var noAddress = result.existing.filter(function (e) { return e.noAddress; }).length;
+  if (noAddress) {
+    result.warnings.push(
+      noAddress + ' issue number(s) already in the report were left unlinked: there is no ' +
+        'address to link them to. Give the GRC-Tool address here, or load a mapping the ' +
+        'importer downloaded.'
+    );
+  }
+  var leftAlone = result.existing.filter(function (e) {
+    return e.action === 'left' && !e.noAddress;
+  }).length;
+  if (leftAlone) {
+    result.warnings.push(
+      leftAlone + ' GRC line(s) already in the report were left as they are, because ' +
+        'rewriting them would lose something. They are listed below; link those by hand.'
+    );
+  }
+  result.replaced.forEach(function (r) {
+    var was = r.was.map(citedAs).join(', ');
+    result.warnings.push(
+      r.where + ' ("' + r.title + '") cited ' + was + '; the mapping\'s ' + r.now +
+        ' was written in its place. If ' + was + ' is a real issue, ' + r.now +
+        ' may be a second one for the same finding.'
+    );
+  });
+  if (!styles.note) {
+    result.warnings.push(
+      'No note style was chosen, so the GRC line is in the default paragraph style. ' +
+        'Pick one from the list to match the report.'
+    );
+  }
+
+  return result;
+}
+
+/* ------------------------------------------------------- the mapping as CSV */
+
+/*
+ * Reads the mapping the importer downloads. The column names are the ones it
+ * writes, matched the same forgiving way as the findings CSV.
+ */
+function parseMappingCsv(text, csvReader) {
+  var table = csvReader.parseCsvTable(text);
+  var want = {
+    title: 'title', rawtitle: 'rawTitle', grcid: 'grcId',
+    internalid: 'internalId', url: 'url', link: 'url',
+  };
+  var columns = {};
+  table.header.forEach(function (name) {
+    var key = name.toLowerCase().replace(/[\s_-]+/g, '');
+    if (want[key]) columns[name] = want[key];
+  });
+
+  var hasId = Object.keys(columns).some(function (c) { return columns[c] === 'grcId'; });
+  var hasTitle = Object.keys(columns).some(function (c) {
+    return columns[c] === 'title' || columns[c] === 'rawTitle';
+  });
+  if (!hasId || !hasTitle) {
+    var e = new Error(
+      'The mapping needs a "grc id" column and a "title" column. Found: ' +
+        table.header.join(', ') + '. Download it from the importer panel after creating the drafts.'
+    );
+    e.name = 'MappingError';
+    throw e;
+  }
+
+  return table.records.map(function (entry) {
+    var row = {};
+    Object.keys(columns).forEach(function (column) {
+      row[columns[column]] = (entry.record[column] || '').trim();
+    });
+    return row;
+  }).filter(function (row) { return row.grcId; });
+}
+
+var api = {
+  MARKER_PREFIX: MARKER_PREFIX,
+  NOTE_STYLE_NAMES: NOTE_STYLE_NAMES,
+  NORMAL_STYLE_NAMES: NORMAL_STYLE_NAMES,
+  markerRuns: markerRuns,
+  relationships: relationships,
+  displayNumber: displayNumber,
+  issueNumber: issueNumber,
+  citedAs: citedAs,
+  issueUrl: issueUrl,
+  addressMaker: addressMaker,
+  isFormatted: isFormatted,
+  listStyles: listStyles,
+  pickStyle: pickStyle,
+  defaultStyle: defaultStyle,
+  normalizeTitle: normalizeTitle,
+  withoutPrefix: withoutPrefix,
+  indexMapping: indexMapping,
+  annotate: annotate,
+  isAnnotatableTable: isAnnotatableTable,
+  parseMappingCsv: parseMappingCsv,
+};
+
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+if (typeof window !== 'undefined') window.GrcAnnotate = api;
+
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var csvText = '';
+  var csvName = 'findings.csv';
+
+  /* -------------------------------------------------------------------- tabs */
+
+  /*
+   * The two steps happen days apart, so the second one has to be as easy to
+   * find as the first rather than sitting below it. The chosen tab goes in the
+   * URL and is remembered, so a reload or a bookmark comes back to it.
+   */
+  var TAB_KEY = 'grcConvertTab';
+  var tabs = [].slice.call(document.querySelectorAll('[role="tab"]'));
+
+  function showTab(panelId, options) {
+    var opts = options || {};
+    var found = false;
+    tabs.forEach(function (tab) {
+      var mine = tab.getAttribute('data-panel') === panelId;
+      if (mine) found = true;
+      tab.setAttribute('aria-selected', mine ? 'true' : 'false');
+      tab.tabIndex = mine ? 0 : -1;
+      $(tab.getAttribute('data-panel')).hidden = !mine;
+    });
+    if (!found) return false;
+
+    try {
+      localStorage.setItem(TAB_KEY, panelId);
+    } catch (e) {
+      /* a blocked store only costs the page its memory of the last tab */
+    }
+    // the hash makes the step linkable; replaceState keeps it out of the history
+    if (history.replaceState) history.replaceState(null, '', '#' + panelId.replace('panel-', ''));
+    if (opts.focus) {
+      tabs.filter(function (t) { return t.getAttribute('data-panel') === panelId; })[0].focus();
+    }
+    if (opts.scroll !== false) window.scrollTo(0, 0);
+    return true;
+  }
+
+  tabs.forEach(function (tab) {
+    tab.addEventListener('click', function () { showTab(tab.getAttribute('data-panel')); });
+  });
+
+  // left/right move between tabs, as a tablist is expected to
+  document.querySelector('.tabs').addEventListener('keydown', function (e) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    var at = tabs.indexOf(document.activeElement);
+    if (at === -1) return;
+    e.preventDefault();
+    var next = (at + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+    showTab(tabs[next].getAttribute('data-panel'), { focus: true });
+  });
+
+  // the "next step" links at the foot of each panel
+  [].slice.call(document.querySelectorAll('[data-goto]')).forEach(function (link) {
+    link.addEventListener('click', function () {
+      showTab(link.getAttribute('data-goto'), { focus: true });
+    });
+  });
+
+  (function openingTab() {
+    var fromHash = location.hash ? 'panel-' + location.hash.slice(1) : null;
+    if (fromHash && showTab(fromHash, { scroll: false })) return;
+    var remembered = null;
+    try {
+      remembered = localStorage.getItem(TAB_KEY);
+    } catch (e) {
+      remembered = null;
+    }
+    showTab(remembered || 'panel-worksheet', { scroll: false });
+  })();
+
+  /* ------------------------------------------------------------------ unzip */
+
+  /*
+   * Office files are zips. Only one entry is needed, so the central directory
+   * is walked and that entry inflated — deflate via the browser's own
+   * DecompressionStream, so nothing has to be installed.
+   */
+  function findEntry(bytes, wanted) {
+    var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    // end of central directory: signature 0x06054b50, scanned from the back
+    var eocd = -1;
+    for (var i = bytes.length - 22; i >= 0 && i > bytes.length - 66000; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('Not a zip file (no end-of-directory record).');
+
+    var count = dv.getUint16(eocd + 10, true);
+    var offset = dv.getUint32(eocd + 16, true);
+    var dec = new TextDecoder();
+
+    for (var n = 0; n < count; n++) {
+      if (dv.getUint32(offset, true) !== 0x02014b50) break;
+      var method = dv.getUint16(offset + 10, true);
+      var compSize = dv.getUint32(offset + 20, true);
+      var nameLen = dv.getUint16(offset + 28, true);
+      var extraLen = dv.getUint16(offset + 30, true);
+      var commentLen = dv.getUint16(offset + 32, true);
+      var localOff = dv.getUint32(offset + 42, true);
+      var name = dec.decode(bytes.subarray(offset + 46, offset + 46 + nameLen));
+
+      if (name === wanted) {
+        var lnLen = dv.getUint16(localOff + 26, true);
+        var leLen = dv.getUint16(localOff + 28, true);
+        var start = localOff + 30 + lnLen + leLen;
+        return { method: method, data: bytes.subarray(start, start + compSize) };
+      }
+      offset += 46 + nameLen + extraLen + commentLen;
+    }
+    throw new Error('The file has no ' + wanted + ' inside it. Is it really a Word document?');
+  }
+
+  function inflate(entry) {
+    if (entry.method === 0) return Promise.resolve(entry.data);
+    if (entry.method !== 8) return Promise.reject(new Error('Unsupported compression in the file.'));
+    var stream = new Blob([entry.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Response(stream).arrayBuffer().then(function (buf) { return new Uint8Array(buf); });
+  }
+
+  function readDocumentXml(file) {
+    return file.arrayBuffer().then(function (buf) {
+      var entry = findEntry(new Uint8Array(buf), 'word/document.xml');
+      return inflate(entry).then(function (bytes) { return new TextDecoder().decode(bytes); });
+    });
+  }
+
+  /* ----------------------------------------------------------------- render */
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function show(html) {
+    $('result').hidden = false;
+    $('result').innerHTML = html;
+  }
+
+  function convert(file) {
+    csvName = file.name.replace(/\.docx$/i, '') + '.csv';
+    $('download').disabled = true;
+
+    readDocumentXml(file)
+      .then(function (xml) {
+        var doc = new DOMParser().parseFromString(xml, 'application/xml');
+        if (doc.querySelector('parsererror')) throw new Error('The document XML could not be parsed.');
+
+        var tables = window.GrcDocx.extractTables(doc);
+        var out = window.GrcConvert.convertTables(tables, window.GrcDocx);
+        csvText = window.GrcConvert.toCsv(out.records, out.columns);
+
+        // parse it straight back, so what is shown is what the importer sees
+        var checked = window.GrcFindingParser.parseFindingsCsv(csvText, window.GrcCsv);
+
+        var html =
+          '<div class="verdict ok">' + out.records.length + ' finding(s) from ' +
+          out.tablesUsed + ' table(s).' +
+          (out.existing.length ? ' ' + out.existing.length + ' already filed, left out.' : '') +
+          '</div>';
+
+        if (out.warnings.length) {
+          html += '<ul class="warn"><li>' + out.warnings.map(esc).join('</li><li>') + '</li></ul>';
+        }
+
+        if (out.existing.length) {
+          html += '<h2>Already in the GRC-Tool, left out of the CSV</h2><pre>' +
+            esc(out.existing.map(function (e) {
+              return e.where.padEnd(22) + ('F' + e.numbers.join(', F')).padEnd(12) + e.title;
+            }).join('\n')) +
+            '</pre><p class="hint">These rows already carry a <strong>GRC-Feststellung</strong> ' +
+            'line with a number, so filing them again would make a second issue. In the next ' +
+            'step their numbers become links like the new ones.</p>';
+        }
+
+        checked.findings.forEach(function (f, i) {
+          html +=
+            '<div class="finding">' +
+            '<h3>' + esc(f.title) + '</h3>' +
+            '<div class="meta">' +
+            esc(f.severity.replace('SEV_', '')) +
+            (f.owner ? ' &middot; owner ' + esc(f.owner) : '') +
+            (f.ou ? ' &middot; ' + esc(f.ou) : '') +
+            (f.assetSearch ? ' &middot; assets matching "' + esc(f.assetSearch) + '"' : '') +
+            '</div>' +
+            '<div class="rendered">' + f.descriptionHtml + '</div>' +
+            '</div>';
+        });
+
+        html += '<h2>CSV</h2><pre>' + esc(csvText) + '</pre>';
+        show(html);
+        $('download').disabled = false;
+      })
+      .catch(function (e) {
+        csvText = '';
+        show('<div class="verdict bad">' + esc(e.name || 'Error') + '</div><pre>' + esc(e.message) + '</pre>');
+      });
+  }
+
+  /* ------------------------------------------------------------------ wiring */
+
+  $('file').addEventListener('change', function (e) {
+    if (e.target.files && e.target.files[0]) convert(e.target.files[0]);
+  });
+
+  /*
+   * Two drop zones now, so dropping a file says which step it is for. A
+   * document-level drop would have to guess, and a .docx is a plausible input
+   * to either one.
+   */
+  function dropZone(zone, handler) {
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        zone.classList.add('over');
+      });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.remove('over'); });
+    });
+    zone.addEventListener('drop', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var files = e.dataTransfer && e.dataTransfer.files;
+      for (var i = 0; files && i < files.length; i++) handler(files[i]);
+    });
+  }
+
+  // without this the browser navigates to a file dropped outside a zone
+  ['dragover', 'drop'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) { e.preventDefault(); });
+  });
+
+  dropZone($('drop'), convert);
+
+  /*
+   * The line that loads the importer into the GRC-Tool. The script is
+   * published next to this page (see .github/workflows/publish.yml), so its
+   * address is this page's own. The query string is the time, so the browser
+   * fetches the current version rather than one it cached.
+   *
+   * It adds a <script> tag rather than fetching and evaluating the text: the
+   * GRC-Tool sends no Content-Security-Policy, and a script tag shows up in the
+   * debugger's Sources panel under its own address, where it can be stepped
+   * through.
+   */
+  (function loaderCommand() {
+    var hosted = /^https?:$/.test(location.protocol);
+    var url = hosted
+      ? new URL('grc-draft.user.js', location.href).href
+      : 'https://YOUR-SITE/grc-draft.user.js';
+    var command = '(function(){var s=document.createElement(\'script\');s.src=' +
+      JSON.stringify(url) + '+\'?v=\'+Date.now();document.head.appendChild(s);})()';
+    $('loaderCommand').textContent = command;
+
+    if (!hosted) {
+      $('loaderNote').textContent = 'This page was opened from disk, so it does not know ' +
+        'where the script is published. Open the published page instead, or replace ' +
+        'YOUR-SITE. Pasting the whole of grc-draft.user.js works too.';
+    }
+
+    $('copyLoader').addEventListener('click', function () {
+      function done(text) { $('loaderNote').textContent = text; }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(command).then(
+          function () { done('Copied.'); },
+          function () { done('Could not copy; select the line above instead.'); }
+        );
+        return;
+      }
+      // no clipboard access from disk: select the line so Ctrl+C takes it
+      var range = document.createRange();
+      range.selectNodeContents($('loaderCommand'));
+      var selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      done('Selected. Press Ctrl+C (Cmd+C on a Mac).');
+    });
+  })();
+
+  $('download').addEventListener('click', function () {
+    if (!csvText) return;
+    // the byte order mark keeps Excel from mangling accents
+    var blob = new Blob(['﻿' + csvText], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = csvName;
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+
+  $('theme').addEventListener('click', function () {
+    var cur = document.documentElement.getAttribute('data-theme');
+    document.documentElement.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark');
+  });
+
+  /* ============================================ writing the numbers back in */
+
+  var report = null;   // { name, bytes, entries, docText, stylesDoc, styles }
+  var mapping = null;  // { name, rows }
+
+  function reportState(text, bad) {
+    $('reportState').innerHTML = bad ? '<span class="verdict bad">' + esc(text) + '</span>' : esc(text);
+  }
+
+  function mapState(text, bad) {
+    $('mapState').innerHTML = bad ? '<span class="verdict bad">' + esc(text) + '</span>' : esc(text);
+  }
+
+  /*
+   * A report whose findings were all filed in an earlier audit has no mapping:
+   * its numbers are already in it and only need linking, for which the address
+   * is enough.
+   */
+  function readyToAnnotate() {
+    var hasMapping = !!(mapping && mapping.rows.length);
+    $('annotate').disabled = !(report && (hasMapping || $('baseUrl').value.trim()));
+  }
+
+  function showReport(html) {
+    $('reportResult').hidden = false;
+    $('reportResult').innerHTML = html;
+  }
+
+  /*
+   * The style lists are filled from the report itself, so the tester picks the
+   * style their own template uses rather than hoping a guessed name exists.
+   */
+  function fillStyleSelect(select, styles, preferred) {
+    select.innerHTML = '';
+    var none = document.createElement('option');
+    none.value = '';
+    none.textContent = '(default paragraph style)';
+    select.appendChild(none);
+
+    styles.slice().sort(function (a, b) {
+      return (a.name || a.styleId).localeCompare(b.name || b.styleId);
+    }).forEach(function (style) {
+      var option = document.createElement('option');
+      option.value = style.styleId;
+      option.textContent = (style.name || style.styleId) +
+        (style.name && style.name !== style.styleId ? '  [' + style.styleId + ']' : '');
+      select.appendChild(option);
+    });
+
+    select.value = preferred || '';
+    select.disabled = false;
+  }
+
+  function loadReport(file) {
+    report = null;
+    readyToAnnotate();
+    reportState('reading ' + file.name + ' ...');
+
+    file.arrayBuffer()
+      .then(function (buf) {
+        var bytes = new Uint8Array(buf);
+        var entries = window.GrcZip.listEntries(bytes);
+        return Promise.all([
+          window.GrcZip.readText(entries, 'word/document.xml'),
+          window.GrcZip.findEntry(entries, 'word/styles.xml')
+            ? window.GrcZip.readText(entries, 'word/styles.xml')
+            : Promise.resolve(null),
+          window.GrcZip.findEntry(entries, 'word/_rels/document.xml.rels')
+            ? window.GrcZip.readText(entries, 'word/_rels/document.xml.rels')
+            : Promise.resolve(null),
+        ]).then(function (parts) {
+          var stylesDoc = parts[1] ? new DOMParser().parseFromString(parts[1], 'application/xml') : null;
+          var styles = window.GrcAnnotate.listStyles(stylesDoc);
+          report = {
+            name: file.name,
+            bytes: bytes,
+            entries: entries,
+            docText: parts[0],
+            // a hyperlink needs a relationship, which lives in its own part
+            relsText: parts[2],
+            styles: styles,
+          };
+
+          var note = window.GrcAnnotate.pickStyle(styles, window.GrcAnnotate.NOTE_STYLE_NAMES);
+          var normal = window.GrcAnnotate.pickStyle(styles, window.GrcAnnotate.NORMAL_STYLE_NAMES) ||
+            window.GrcAnnotate.defaultStyle(styles);
+          fillStyleSelect($('noteStyle'), styles, note);
+          fillStyleSelect($('normalStyle'), styles, normal);
+          $('noteHint').textContent = note
+            ? ''
+            : 'this report has no NoteHinweis style — pick the right one';
+
+          reportState(file.name + ' — ' + entries.length + ' parts, ' + styles.length +
+            ' paragraph styles');
+          readyToAnnotate();
+        });
+      })
+      .catch(function (e) {
+        report = null;
+        readyToAnnotate();
+        reportState((e.name || 'Error') + ': ' + e.message, true);
+      });
+  }
+
+  function loadMapping(file) {
+    mapping = null;
+    readyToAnnotate();
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var rows = window.GrcAnnotate.parseMappingCsv(String(reader.result), window.GrcCsv);
+        if (!rows.length) throw new Error('The mapping has no rows with a GRC id.');
+        mapping = { name: file.name, rows: rows };
+        mapState(file.name + ' — ' + rows.length + ' issue number(s)');
+      } catch (e) {
+        mapping = null;
+        mapState((e.name || 'Error') + ': ' + e.message, true);
+      }
+      readyToAnnotate();
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  /* Routes a dropped file by what it is, since this zone takes both. */
+  function loadEither(file) {
+    if (/\.docx$/i.test(file.name)) loadReport(file);
+    else if (/\.(csv|tsv|txt)$/i.test(file.name)) loadMapping(file);
+    else mapState('"' + file.name + '" is neither a .csv mapping nor a .docx report', true);
+  }
+
+  function annotateAndDownload() {
+    if (!report) return;
+
+    var doc = new DOMParser().parseFromString(report.docText, 'application/xml');
+    if (doc.querySelector('parsererror')) {
+      showReport('<div class="verdict bad">The report\'s document XML could not be parsed.</div>');
+      return;
+    }
+
+    var relsDoc = null;
+    if (report.relsText) {
+      relsDoc = new DOMParser().parseFromString(report.relsText, 'application/xml');
+      if (relsDoc.querySelector('parsererror')) relsDoc = null;
+    }
+
+    var result;
+    try {
+      result = window.GrcAnnotate.annotate(
+        doc,
+        mapping ? mapping.rows : [],
+        { docx: window.GrcDocx, convert: window.GrcConvert },
+        {
+          noteStyle: $('noteStyle').value,
+          normalStyle: $('normalStyle').value,
+          relsDoc: relsDoc,
+          baseUrl: $('baseUrl').value,
+        }
+      );
+    } catch (e) {
+      showReport('<div class="verdict bad">' + esc(e.name || 'Error') + '</div><pre>' +
+        esc(e.message) + '</pre>');
+      return;
+    }
+
+    var written = result.added + result.updated;
+    var existingCorrect = result.existing.filter(function (e) {
+      return e.action === 'unchanged';
+    }).length;
+    var correct = result.unchanged + existingCorrect;
+    var relinked = result.relinked
+      ? result.relinked + ' number(s) already in the report linked'
+      : '';
+    var html = '<div class="verdict ' + (written || result.relinked ? 'ok' : 'bad') + '">' +
+      (written
+        ? written + ' finding(s) annotated — ' + result.added + ' added, ' + result.updated +
+          ' rewritten' + (relinked ? ', ' + relinked : '') +
+          (correct ? ', ' + correct + ' already correct' : '')
+        : relinked
+          ? relinked + (correct ? ', ' + correct + ' already correct' : '')
+          : 'Nothing was written' +
+            (correct ? ' — all ' + correct + ' were already correct' : '')) +
+      '</div>';
+
+    if (result.warnings.length) {
+      html += '<ul class="warn"><li>' + result.warnings.map(esc).join('</li><li>') + '</li></ul>';
+    }
+
+    if (result.rows.length) {
+      html += '<h2>Written</h2><pre>' + esc(result.rows.map(function (r) {
+        return r.action.padEnd(10) + (r.url ? r.number + ' \u2192' : r.number).padEnd(12) + r.title;
+      }).join('\n')) + '</pre>';
+    }
+    if (result.existing.length) {
+      html += '<h2>Filed in an earlier audit</h2><pre>' + esc(result.existing.map(function (r) {
+        var what = r.action === 'left' ? 'left' : r.action === 'linked' ? 'linked' : 'unchanged';
+        return what.padEnd(10) + ('F' + r.numbers.join(', F')).padEnd(12) + r.title +
+          (r.action === 'left' ? '   <- ' + r.why : '');
+      }).join('\n')) + '</pre><p class="hint">These rows are not in the mapping but already ' +
+        'cite an issue. Their line is rewritten like a new one: the label bold, the number ' +
+        'linked.</p>';
+    }
+    if (result.unmatched.length) {
+      html += '<h2>In the report, not in the mapping</h2><pre>' +
+        esc(result.unmatched.map(function (r) {
+          return r.where.padEnd(22) + r.title + (r.ambiguous ? '   <- in the mapping twice' : '') +
+            (r.placeholder ? '   <- still a placeholder' : '');
+        }).join('\n')) +
+        '</pre><p class="hint">Titles are matched on their text, ignoring case, spacing and the ' +
+        'project prefix. A finding renamed in one place and not the other lands here.</p>';
+    }
+    if (result.unused.length) {
+      html += '<h2>In the mapping, not in this report</h2><pre>' +
+        esc(result.unused.map(function (r) { return r.id.padEnd(10) + r.title; }).join('\n')) +
+        '</pre>';
+    }
+
+    showReport(html);
+    if (!written && !result.relinked && !correct) return;
+
+    var serializer = new XMLSerializer();
+    var changed = [[
+      window.GrcZip.findEntry(report.entries, 'word/document.xml'),
+      serializer.serializeToString(doc),
+    ]];
+    if (relsDoc && result.linked) {
+      changed.push([
+        window.GrcZip.findEntry(report.entries, 'word/_rels/document.xml.rels'),
+        serializer.serializeToString(relsDoc),
+      ]);
+    }
+
+    Promise.all(changed.map(function (pair) {
+      return window.GrcZip.replacedEntry(pair[0], pair[1]);
+    }))
+      .then(function (replacements) {
+        var packed = window.GrcZip.writeZip(
+          window.GrcZip.withEntries(report.entries, replacements));
+        var blob = new Blob([packed], {
+          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = report.name.replace(/\.docx$/i, '') + '-with-grc-ids.docx';
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      })
+      .catch(function (e) {
+        showReport(html + '<div class="verdict bad">The file could not be repacked: ' +
+          esc(e.message) + '</div>');
+      });
+  }
+
+  /* The address is per installation, so it is worth remembering. */
+  var BASE_KEY = 'grcBaseUrl';
+  try {
+    $('baseUrl').value = localStorage.getItem(BASE_KEY) || '';
+  } catch (e) {
+    $('baseUrl').value = '';
+  }
+  $('baseUrl').addEventListener('input', readyToAnnotate);
+  $('baseUrl').addEventListener('change', function () {
+    try {
+      localStorage.setItem(BASE_KEY, $('baseUrl').value.trim());
+    } catch (e) {
+      /* a blocked store only costs the page its memory of the address */
+    }
+  });
+
+  dropZone($('dropReport'), loadEither);
+  $('mapFile').addEventListener('change', function (e) {
+    if (e.target.files && e.target.files[0]) loadMapping(e.target.files[0]);
+  });
+  $('reportFile').addEventListener('change', function (e) {
+    if (e.target.files && e.target.files[0]) loadReport(e.target.files[0]);
+  });
+  $('annotate').addEventListener('click', annotateAndDownload);
+})();
+</script>
+</body>
+</html>
